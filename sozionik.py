@@ -216,3 +216,200 @@ def build_result_text(code, detail):
 
     zeilen += ["", f"<i>{DISCLAIMER}</i>", "", "Nochmal? /erneut"]
     return "\n".join(zeilen)
+
+
+# ---------------------------------------------------------------------------
+# Beziehungen, Typen-Uebersicht, Karten
+# ---------------------------------------------------------------------------
+
+# Beschriftung der vier Achsen fuer Texte in normaler Sprache
+ACHSEN_TEXT = {
+    ("EI", "E"): "extravertiert",
+    ("EI", "I"): "introvertiert",
+    ("NS", "N"): "intuitiv",
+    ("NS", "S"): "sinnlich-praktisch",
+    ("TF", "T"): "logisch",
+    ("TF", "F"): "emotional",
+    ("JP", "J"): "planend",
+    ("JP", "P"): "spontan",
+}
+
+GEMEINSAM = {
+    ("EI", "E"): "Ihr geht beide gern auf Menschen zu und redet viel.",
+    ("EI", "I"): "Ihr braucht beide Rückzug und lasst einander Luft.",
+    ("NS", "N"): "Ihr denkt beide in Bildern und Möglichkeiten, ihr kommt schnell ins Erzählen.",
+    ("NS", "S"): "Ihr bleibt beide beim Konkreten, das macht Absprachen einfach.",
+    ("TF", "T"): "Ihr bleibt beide bei der Sache, ohne dass einer das als Kälte nimmt.",
+    ("TF", "F"): "Ihr achtet beide auf die Stimmung, keiner muss sich erklären.",
+    ("JP", "J"): "Ihr mögt beide Klarheit, Termine stehen bei euch.",
+    ("JP", "P"): "Ihr lasst beide laufen, keiner macht dem anderen Druck.",
+}
+
+UNTERSCHIEDLICH = {
+    "EI": "Der eine lädt sich bei Menschen auf, der andere braucht danach Ruhe. "
+          "Sprecht ab, wer wann seine Ruhe bekommt, sonst nimmt einer das persönlich.",
+    "NS": "Der eine redet in Möglichkeiten, der andere in Fakten. Beides wird gebraucht, "
+          "aber man redet leicht aneinander vorbei.",
+    "TF": "Der eine entscheidet nach Logik, der andere nach Gefühl. Keiner hat unrecht, "
+          "sie sprechen nur verschiedene Sprachen.",
+    "JP": "Der eine will den Plan, der andere die Freiheit. Ohne Absprache fühlt sich "
+          "einer gegängelt und der andere im Stich gelassen.",
+}
+
+FRAGEN = {
+    "EI": "Wann brauchst du Menschen, wann Ruhe? Erzählt euch je eine Situation.",
+    "NS": "Was war dein letzter Plan, der nur in deinem Kopf existiert hat?",
+    "TF": "Erzähl eine Entscheidung, bei der Logik und Gefühl auseinandergingen.",
+    "JP": "Wie sieht dein Sonntag aus, wenn nichts geplant ist?",
+}
+
+RELATIONSTEXT = {
+    "dual": "Der Typ, der dich am besten ergänzt. Mit ihm fühlt es sich leicht an.",
+    "konflikt": "Der Typ, an dem du dich am meisten reibst. Kostet Kraft, erklärt aber viel.",
+    "gleich": "Derselbe Typ. Ihr versteht euch ohne Erklärung, dafür fehlt die Reibung, "
+              "die einen weiterbringt.",
+}
+
+
+def achsen(code):
+    """Vier Buchstaben zu einem Typ-Code, z.B. IEI -> ['I','N','F','P']."""
+    return list(TYPES[code]["kurz"].upper())
+
+
+def beziehung(a, b):
+    """Was zwischen zwei Typen feststeht, ohne zu raten."""
+    gleich = a == b
+    dual = TYPES[a]["dual"] == b
+    konflikt = TYPES[a]["konflikt"] == b
+    gemeinsam = []
+    verschieden = []
+    for achse, erster, zweiter in AXES:
+        position = [x[0] for x in AXES].index(achse)
+        if achsen(a)[position] == achsen(b)[position]:
+            gemeinsam.append(achse)
+        else:
+            verschieden.append(achse)
+    return {
+        "gleich": gleich,
+        "dual": dual,
+        "konflikt": konflikt,
+        "quadra_gleich": TYPES[a]["quadra"] == TYPES[b]["quadra"],
+        "gemeinsam": gemeinsam,
+        "verschieden": verschieden,
+    }
+
+
+def build_dual_text(a, b):
+    """Beziehungsauswertung in Saetzen: Harmonien, Reibungen, Gespraechsanregung."""
+    info = beziehung(a, b)
+    typ_a, typ_b = TYPES[a], TYPES[b]
+
+    zeilen = [
+        "<b>Dein Typ: %s – %s</b> (%s)" % (a, typ_a["rolle"], typ_a["tier"]),
+        "<b>Sein Typ: %s – %s</b> (%s)" % (b, typ_b["rolle"], typ_b["tier"]),
+        "",
+    ]
+
+    if info["dual"]:
+        zeilen += ["<b>Dual</b>", RELATIONSTEXT["dual"], ""]
+    elif info["konflikt"]:
+        zeilen += ["<b>Konflikt</b>", RELATIONSTEXT["konflikt"], ""]
+    elif info["gleich"]:
+        zeilen += ["<b>Gleicher Typ</b>", RELATIONSTEXT["gleich"], ""]
+    else:
+        zeilen += [
+            "Kein Dual, kein Konflikt. Das heißt nichts Schlechtes: die meisten Paare "
+            "sind weder das eine noch das andere.",
+            "",
+        ]
+
+    if info["quadra_gleich"]:
+        zeilen += [
+            "<b>Gleiche Quadra: %s</b>" % typ_a["quadra"],
+            QUADRA[typ_a["quadra"]],
+            "",
+        ]
+    else:
+        zeilen += [
+            "<b>Verschiedene Quadras: %s und %s</b>" % (typ_a["quadra"], typ_b["quadra"]),
+            "Was der einen Quadra wichtig ist, zählt für die andere wenig. Das ist "
+            "meist der tiefere Unterschied, tiefer als die vier Buchstaben.",
+            "",
+        ]
+
+    harmonien = [GEMEINSAM[(achse, achsen(a)[[x[0] for x in AXES].index(achse)])]
+                 for achse in info["gemeinsam"]]
+    if info["quadra_gleich"]:
+        harmonien.append("Ihr teilt die Werte eurer Quadra, das trägt im Alltag mehr als einzelne Vorlieben.")
+
+    reibungen = [UNTERSCHIEDLICH[achse] for achse in info["verschieden"]]
+    if not info["quadra_gleich"]:
+        reibungen.append("Eure Quadren passen nicht zusammen. Das merkt man nicht an einem Streit, "
+                         "sondern daran, was einem im Zusammenleben wichtig ist.")
+
+    if harmonien:
+        zeilen.append("<b>Was zusammengeht</b>")
+        zeilen += ["• " + text for text in harmonien]
+        zeilen.append("")
+    if reibungen:
+        zeilen.append("<b>Was reibt</b>")
+        zeilen += ["• " + text for text in reibungen]
+        zeilen.append("")
+
+    fragen = [FRAGEN[achse] for achse in info["verschieden"]][:2]
+    if not fragen:
+        fragen = ["Was war der Moment, in dem du gemerkt hast, dass ihr gleich tickt?"]
+    zeilen.append("<b>Zum Reden</b>")
+    zeilen += ["• " + text for text in fragen]
+    zeilen += [
+        "",
+        "Das ist eine Gesprächsanregung, kein Urteil über euch.",
+        "",
+        "<i>%s</i>" % DISCLAIMER,
+    ]
+    return "\n".join(zeilen)
+
+
+def build_type_text(code):
+    """Kurzporträt eines Typs fuer /typen."""
+    typ = TYPES[code]
+    dual = TYPES[typ["dual"]]
+    konflikt = TYPES[typ["konflikt"]]
+    return "\n".join([
+        "<b>%s – %s</b>" % (code, typ["rolle"]),
+        "%s %s · Quadra %s" % (typ["emoji"], typ["tier"], typ["quadra"]),
+        "",
+        "<b>Stärken</b>",
+        typ["staerken"],
+        "",
+        "<b>Schwächen</b>",
+        typ["schwaechen"],
+        "",
+        "<b>Dual</b> %s – %s (%s)" % (typ["dual"], dual["rolle"], dual["tier"]),
+        "<b>Konflikt</b> %s – %s (%s)" % (typ["konflikt"], konflikt["rolle"], konflikt["tier"]),
+        "",
+        "<i>%s</i>" % DISCLAIMER,
+    ])
+
+
+def typen_uebersicht():
+    """Alle 16 Typen als Liste, fuer /typen."""
+    zeilen = ["<b>Die 16 Typen</b>", "Tipp einen an, dann siehst du mehr.", ""]
+    for code in TYPES:
+        typ = TYPES[code]
+        zeilen.append("%s %s · %s – %s" % (typ["emoji"], code, typ["rolle"], typ["tier"]))
+    return "\n".join(zeilen)
+
+
+def kurzinfo(code):
+    """Die Zeilen fuer die Teilen-Karte."""
+    typ = TYPES[code]
+    return {
+        "code": code,
+        "rolle": typ["rolle"],
+        "tier": typ["tier"],
+        "quadra": typ["quadra"],
+        "dual": "%s %s" % (typ["dual"], TYPES[typ["dual"]]["tier"]),
+        "konflikt": "%s %s" % (typ["konflikt"], TYPES[typ["konflikt"]]["tier"]),
+        "staerken": typ["staerken"],
+    }
