@@ -24,7 +24,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from PIL import Image, ImageDraw
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InputMediaPhoto, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.error import InvalidToken
 from telegram.ext import (
     ApplicationBuilder,
@@ -371,10 +371,25 @@ KARTE_FOTO = 720
 KARTE_RAND = 80
 
 SAND = (245, 241, 232)
+
+# Farbakzent je Quadra. Er zieht sich durch Karten, Ergebnis und Galerie,
+# damit ein Typ auch ohne Lesen erkennbar ist.
+QUADRA_FARBEN = {
+    "Alpha": (34, 110, 72),   # gruen
+    "Beta": (150, 52, 45),    # rot
+    "Gamma": (38, 78, 140),   # blau
+    "Delta": (168, 124, 32),  # gold
+}
 INK = (27, 27, 25)
 TEAL = (15, 61, 58)
 GRAU = (120, 117, 108)
 LINIE = (210, 203, 188)
+
+
+
+def caption_laenge(text):
+    """Telegram zaehlt UTF-16-Einheiten, ein Emoji belegt zwei Zeichen."""
+    return len(text.encode("utf-16-le")) // 2
 
 
 def passende_schrift(zeichner, text, groesse, breite, fett=False):
@@ -414,11 +429,13 @@ def baue_karte(code, sprache="de"):
     tier = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
     karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
     karte.paste(tier.resize((KARTE_BREITE, KARTE_FOTO), Image.LANCZOS), (0, 0))
+    farbbalken(karte, KARTE_FOTO, quadra_farbe(code))
 
     zeichner = ImageDraw.Draw(karte)
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
-    zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True), fill=TEAL)
+    zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True),
+                  fill=quadra_farbe(code))
 
     rollenzeile = "%s · %s" % (info["code"], info["rolle"])
     zeichner.text((KARTE_RAND, 800), rollenzeile,
@@ -455,6 +472,93 @@ def baue_karte(code, sprache="de"):
     return puffer.getvalue()
 
 
+def quadra_farbe(code_oder_quadra):
+    """Farbakzent fuer einen Typcode oder eine Quadra, sonst Teal."""
+    quadra = code_oder_quadra
+    if quadra in sozionik.TYPES:
+        quadra = sozionik.TYPES[quadra]["quadra"]
+    return QUADRA_FARBEN.get(quadra, TEAL)
+
+
+def farbbalken(karte, y, farbe, hoehe=12):
+    """Duenne Farbkante unter dem Foto, markiert die Quadra."""
+    zeichner = ImageDraw.Draw(karte)
+    zeichner.rectangle([0, y, KARTE_BREITE, y + hoehe], fill=farbe)
+
+
+def achsen_balken(zeichner, y, erster, zweiter, mittel, wort, farbe, innen):
+    """Eine Achse als gezeichneter Balken: Spur, Fuellung ab der Mitte, Wort."""
+    links = KARTE_RAND
+    spur_anfang, spur_ende = KARTE_RAND + 110, KARTE_RAND + 640
+    zeichner.text((links, y - 12), "%s/%s" % (erster, zweiter),
+                  font=assets.schrift(30, fett=True), fill=INK)
+    zeichner.rounded_rectangle([spur_anfang, y, spur_ende, y + 16], radius=8, fill=LINIE)
+    mitte = (spur_anfang + spur_ende) / 2.0
+    anteil = max(-1.0, min(1.0, -mittel / 2.0))
+    ende = mitte + anteil * (spur_ende - spur_anfang) / 2.0
+    x0, x1 = sorted((mitte, ende))
+    if x1 - x0 > 6:
+        zeichner.rounded_rectangle([x0, y, x1, y + 16], radius=8, fill=farbe)
+    else:
+        # Ausgeglichen: ein Punkt in der Mitte statt einer leeren Spur.
+        zeichner.ellipse([mitte - 9, y - 1, mitte + 9, y + 17], fill=farbe)
+    zeichner.text((spur_ende + 30, y - 10), wort,
+                  font=passende_schrift(zeichner, wort, 26, KARTE_BREITE - KARTE_RAND - spur_ende - 30),
+                  fill=GRAU)
+
+
+def baue_ergebnis_karte(code, detail, sprache="de"):
+    """Das Ergebnis als gestaltete Karte: Typ, Tier, Quadra und vier Achsen."""
+    info = texte.kurzinfo(code, sprache)
+    farbe = quadra_farbe(code)
+    tier = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
+
+    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
+    karte.paste(tier.resize((KARTE_BREITE, 600), Image.LANCZOS), (0, 0))
+    farbbalken(karte, 600, farbe)
+
+    zeichner = ImageDraw.Draw(karte)
+    innen = KARTE_BREITE - 2 * KARTE_RAND
+
+    zeichner.text((KARTE_RAND, 640), "SOZIONIK", font=assets.schrift(26, fett=True), fill=farbe)
+
+    rollenzeile = "%s · %s" % (info["code"], info["rolle"])
+    zeichner.text((KARTE_RAND, 678), rollenzeile,
+                  font=passende_schrift(zeichner, rollenzeile, 76, innen, fett=True), fill=INK)
+
+    zeichner.text((KARTE_RAND, 782), info["tier"],
+                  font=passende_schrift(zeichner, info["tier"], 44, innen), fill=INK)
+
+    infozeile = "Quadra %s · Dual %s · Konflikt %s" % (
+        info["quadra"], info["dual"], info["konflikt"])
+    zeichner.text((KARTE_RAND, 846), infozeile,
+                  font=passende_schrift(zeichner, infozeile, 28, innen), fill=GRAU)
+
+    zeichner.line([(KARTE_RAND, 900), (KARTE_BREITE - KARTE_RAND, 900)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 918), texte.ui(sprache, "achsen").upper(),
+                  font=assets.schrift(22, fett=True), fill=TEAL)
+
+    y = 966
+    for achse, erster, zweiter in sozionik.AXES:
+        mittel = detail.get(achse, {}).get("mittel", 0)
+        wort = texte._staerke_wort(sprache, mittel, erster, zweiter)
+        achsen_balken(zeichner, y, erster, zweiter, mittel, wort, farbe, innen)
+        y += 78
+
+    zeichner.line([(KARTE_RAND, 1258), (KARTE_BREITE - KARTE_RAND, 1258)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 1276), texte.ui(sprache, "karte_disclaimer_1"),
+                  font=assets.schrift(26), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1308), texte.ui(sprache, "karte_disclaimer_2"),
+                  font=assets.schrift(26), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1366), "t.me/SozionikBot",
+                  font=assets.schrift(28, fett=True), fill=TEAL)
+
+    puffer = io.BytesIO()
+    karte.save(puffer, "JPEG", quality=90, optimize=True)
+    return puffer.getvalue()
+
+
+
 def baue_dual_karte(a, b, sprache="de"):
     """Karte mit beiden Tieren und der Beziehung, zum Weiterleiten."""
     info = sozionik.beziehung(a, b)
@@ -464,11 +568,13 @@ def baue_dual_karte(a, b, sprache="de"):
     halb = KARTE_BREITE // 2
     karte.paste(links.resize((halb, KARTE_FOTO), Image.LANCZOS), (0, 0))
     karte.paste(rechts.resize((halb, KARTE_FOTO), Image.LANCZOS), (halb, 0))
+    farbbalken(karte, KARTE_FOTO, quadra_farbe(a))
 
     zeichner = ImageDraw.Draw(karte)
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
-    zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True), fill=TEAL)
+    zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True),
+                  fill=quadra_farbe(a))
 
     typ_a = texte.typ(sprache, a)
     typ_b = texte.typ(sprache, b)
@@ -527,12 +633,13 @@ def baue_tageskarte(code, sprache="de"):
     tier = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
     karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
     karte.paste(tier.resize((KARTE_BREITE, KARTE_FOTO), Image.LANCZOS), (0, 0))
+    farbbalken(karte, KARTE_FOTO, quadra_farbe(code))
 
     zeichner = ImageDraw.Draw(karte)
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
     zeichner.text((KARTE_RAND, 758), "SOZIONIK",
-                  font=assets.schrift(26, fett=True), fill=TEAL)
+                  font=assets.schrift(26, fett=True), fill=quadra_farbe(code))
     zeichner.text((KARTE_RAND, 796), texte.ui(sprache, "tageskarte_titel"),
                   font=assets.schrift(26), fill=GRAU)
 
@@ -568,6 +675,58 @@ def baue_tageskarte(code, sprache="de"):
     return puffer.getvalue()
 
 
+def baue_cover(sprache="de"):
+    """Titelbild fuer den ersten Start: Wortmarke, Versprechen, alle 16 Tiere."""
+    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
+    zeichner = ImageDraw.Draw(karte)
+    innen = KARTE_BREITE - 2 * KARTE_RAND
+
+    zeichner.text((KARTE_RAND, 96), "SOZIONIK", font=assets.schrift(30, fett=True), fill=TEAL)
+    zeichner.line([(KARTE_RAND, 152), (KARTE_BREITE - KARTE_RAND, 152)], fill=LINIE, width=2)
+
+    titel = texte.ui(sprache, "cover_titel")
+    titelschrift = passende_schrift(zeichner, "Dein Typ in", 96, innen, fett=True)
+    y = 210
+    for zeile in umbrechen(zeichner, titel, titelschrift, innen):
+        zeichner.text((KARTE_RAND, y), zeile, font=titelschrift, fill=INK)
+        y += int(titelschrift.size * 1.15)
+
+    unter = texte.ui(sprache, "cover_untertitel")
+    zeichner.text((KARTE_RAND, y + 26), unter,
+                  font=passende_schrift(zeichner, unter, 36, innen), fill=GRAU)
+
+    # Die 16 Tiere als Reihe: zwei Reihen zu acht, mittig im freien Feld.
+    kante = (innen - 7 * 10) // 8
+    feld_oben, feld_unten = 560, 1010
+    feld_hoehe = 2 * kante + 12
+    start_y = feld_oben + (feld_unten - feld_oben - feld_hoehe) // 2
+    for i, code in enumerate(sozionik.TYPES):
+        reihe, spalte = divmod(i, 8)
+        bild = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
+        bild = bild.resize((kante, kante), Image.LANCZOS)
+        x = KARTE_RAND + spalte * (kante + 10)
+        yy = start_y + reihe * (kante + 12)
+        karte.paste(bild, (x, yy))
+
+    schritte = texte.ui(sprache, "cover_schritte")
+    zeichner.text((KARTE_RAND, 1090), schritte,
+                  font=passende_schrift(zeichner, schritte, 32, innen), fill=INK)
+    zeichner.line([(KARTE_RAND, 1160), (KARTE_BREITE - KARTE_RAND, 1160)], fill=LINIE, width=2)
+
+    schluss = "t.me/SozionikBot"
+    zeichner.text((KARTE_RAND, 1240), schluss, font=assets.schrift(34, fett=True), fill=TEAL)
+    hinweis = texte.disclaimer(sprache)
+    hinweisschrift = assets.schrift(26)
+    y = 1296
+    for zeile in umbrechen(zeichner, hinweis, hinweisschrift, innen)[:2]:
+        zeichner.text((KARTE_RAND, y), zeile, font=hinweisschrift, fill=GRAU)
+        y += 34
+
+    puffer = io.BytesIO()
+    karte.save(puffer, "JPEG", quality=90, optimize=True)
+    return puffer.getvalue()
+
+
 def antwort_tastatur(index, sprache="de"):
     """Vier Antworten untereinander, jede ein Knopf."""
     return InlineKeyboardMarkup(
@@ -576,6 +735,23 @@ def antwort_tastatur(index, sprache="de"):
             for position, label in enumerate(texte.antworten(sprache))
         ]
     )
+
+
+def galerie_tastatur(code, sprache="de"):
+    """Blaettern durch die 16 Typen: zurueck, Zaehler, weiter, dazu Liste."""
+    codes = list(sozionik.TYPES)
+    stelle = codes.index(code)
+    vorher = codes[(stelle - 1) % len(codes)]
+    nachher = codes[(stelle + 1) % len(codes)]
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("\u25C0", callback_data="g:%s" % vorher),
+         InlineKeyboardButton("%d/%d" % (stelle + 1, len(codes)),
+                              callback_data="g:%s" % code),
+         InlineKeyboardButton("\u25B6", callback_data="g:%s" % nachher)],
+        [InlineKeyboardButton(texte.ui(sprache, "zurueck"), callback_data="t:alle"),
+         InlineKeyboardButton(texte.ui(sprache, "galerie_mehr"), callback_data="t:%s" % code)],
+    ])
+
 
 
 def typen_tastatur(praefix):
@@ -737,6 +913,16 @@ async def sprache_gewaehlt(update, context, sprache):
     except Exception:
         # Zweimal auf denselben Knopf getippt: Text ist schon da, nicht schlimm.
         pass
+    if not context.user_data.get("cover_gesendet"):
+        context.user_data["cover_gesendet"] = True
+        try:
+            await context.bot.send_photo(
+                chat_id=update.effective_chat.id,
+                photo=io.BytesIO(baue_cover(sprache)),
+                caption=texte.ui(sprache, "cover_caption"),
+            )
+        except Exception as fehler:
+            log.warning("Titelbild nicht gesendet: %s", fehler)
     await laenge_fragen(update, context)
 
 
@@ -748,7 +934,11 @@ async def erneut(update, context):
     pro_achse = context.user_data["pro_achse"]
     context.user_data["answers"] = {}
     context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
-    await update.effective_message.reply_text(texte.ui(sprache, "erneut"))
+    hinweis = texte.ui(sprache, "erneut")
+    if update.effective_message is not None:
+        await update.effective_message.reply_text(hinweis)
+    else:
+        await context.bot.send_message(chat_id=update.effective_chat.id, text=hinweis)
     await frage_schicken(update, context, 0)
 
 
@@ -803,12 +993,45 @@ async def vergessen(update, context):
     await update.effective_message.reply_text(texte.ui(sprache, "vergessen_weg"))
 
 
-async def typen(update, context):
-    await update.effective_message.reply_text(
-        texte.typen_uebersicht(sprache_von(context)),
+async def galerie_zeigen(update, context, code):
+    """Eine Typkarte als Bild, mit Pfeilen zum Durchblaettern."""
+    query = update.callback_query
+    sprache = sprache_von(context)
+    if query is not None:
+        await query.answer()
+    eintrag = texte.typ(sprache, code)
+    caption = "<b>%s \u2013 %s</b> \u00b7 %s" % (code, eintrag["rolle"], eintrag["tier"])
+    daten = baue_karte(code, sprache)
+    tastatur = galerie_tastatur(code, sprache)
+    if query is not None:
+        try:
+            await query.edit_message_media(
+                media=InputMediaPhoto(
+                    media=io.BytesIO(daten), caption=caption, parse_mode="HTML"
+                ),
+                reply_markup=tastatur,
+            )
+            return
+        except Exception as fehler:
+            log.warning("Galerie nicht gewechselt: %s", fehler)
+    await context.bot.send_photo(
+        chat_id=update.effective_chat.id,
+        photo=io.BytesIO(daten),
+        caption=caption,
         parse_mode="HTML",
-        reply_markup=typen_tastatur("t"),
+        reply_markup=tastatur,
     )
+
+
+
+async def typen(update, context):
+    """Alle 16 Typen als Galerie, Start beim eigenen Typ wenn bekannt."""
+    start = context.user_data.get("mein_typ")
+    if not start and update.effective_user:
+        start = await asyncio.to_thread(typ_lesen, update.effective_user.id)
+    if start not in sozionik.TYPES:
+        start = next(iter(sozionik.TYPES))
+    await galerie_zeigen(update, context, start)
 
 
 async def dual(update, context):
@@ -907,7 +1130,9 @@ async def ergebnis(update, context):
 
     knopf = InlineKeyboardMarkup([
         [InlineKeyboardButton(texte.ui(sprache, "karte_knopf"),
-                              callback_data="k:%s" % code)],
+                              callback_data="k:%s" % code),
+         InlineKeyboardButton(texte.ui(sprache, "nochmal_knopf"),
+                              callback_data="n:%s" % code)],
         [InlineKeyboardButton(texte.ui(sprache, "feedback_ja"),
                               callback_data="fb:1:%s" % code),
          InlineKeyboardButton(texte.ui(sprache, "feedback_nein"),
@@ -917,10 +1142,10 @@ async def ergebnis(update, context):
     ])
     chat = update.effective_chat.id
 
-    if len(text) <= 1020:  # Telegram erlaubt 1024 Zeichen als Bildunterschrift
+    if caption_laenge(text) <= 1024:  # 1024 UTF-16-Einheiten erlaubt Telegram
         await context.bot.send_photo(
             chat_id=chat,
-            photo=io.BytesIO(assets.bild(code)),
+            photo=io.BytesIO(baue_ergebnis_karte(code, detail, sprache)),
             caption=text,
             parse_mode="HTML",
             reply_markup=knopf,
@@ -928,7 +1153,7 @@ async def ergebnis(update, context):
     else:
         await context.bot.send_photo(
             chat_id=chat,
-            photo=io.BytesIO(assets.bild(code)),
+            photo=io.BytesIO(baue_ergebnis_karte(code, detail, sprache)),
             caption="<b>%s – %s</b> · %s" % (
                 code, texte.typ(sprache, code)["rolle"], texte.typ(sprache, code)["tier"]),
             parse_mode="HTML",
@@ -1120,8 +1345,16 @@ async def callback(update, context):
             await dual_karte_senden(update, context, teile[1], teile[2])
         else:
             await query.answer()
+    elif art == "n":
+        await query.answer()
+        await erneut(update, context)
     elif art == "a":
         await antwort(update, context)
+    elif art == "g":
+        if wert in sozionik.TYPES:
+            await galerie_zeigen(update, context, wert)
+        else:
+            await query.answer()
     elif art == "t":
         await typ_zeigen(update, context, wert)
     elif art == "k":

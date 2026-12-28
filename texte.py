@@ -97,7 +97,7 @@ TEXTE = {
             "dual": "Dual: {code} – {rolle} ({tier})",
             "konflikt": "Konflikt: {code} – {rolle} ({tier})",
             "achsen": "Deine Achsen",
-            "grundlage": "Grundlage: {anzahl} von {pool} Fragen.",
+            "grundlage": "Grundlage: {anzahl}/{pool} Fragen.",
             "nochmal": "Nochmal? /erneut",
             "typ_kopf": "{code} – {rolle}",
             "typ_zeile": "{emoji} {tier} · Quadra {quadra}",
@@ -249,7 +249,7 @@ TEXTE["ru"] = {
         "dual": "Дуал: {code} – {rolle} ({tier})",
         "konflikt": "Конфликт: {code} – {rolle} ({tier})",
         "achsen": "Твои оси",
-        "grundlage": "Основа: {anzahl} из {pool} вопросов.",
+        "grundlage": "Основа: {anzahl}/{pool} вопросов.",
         "nochmal": "Ещё раз? /erneut",
         "typ_kopf": "{code} – {rolle}",
         "typ_zeile": "{emoji} {tier} · квадра {quadra}",
@@ -432,7 +432,7 @@ TEXTE["uk"] = {
         "dual": "Дуал: {code} – {rolle} ({tier})",
         "konflikt": "Конфлікт: {code} – {rolle} ({tier})",
         "achsen": "Твої осі",
-        "grundlage": "Основа: {anzahl} з {pool} питань.",
+        "grundlage": "Основа: {anzahl}/{pool} питань.",
         "nochmal": "Ще раз? /erneut",
         "typ_kopf": "{code} – {rolle}",
         "typ_zeile": "{emoji} {tier} · квадра {quadra}",
@@ -615,7 +615,7 @@ TEXTE["en"] = {
         "dual": "Dual: {code} – {rolle} ({tier})",
         "konflikt": "Conflict: {code} – {rolle} ({tier})",
         "achsen": "Your axes",
-        "grundlage": "Based on {anzahl} of {pool} questions.",
+        "grundlage": "Based on {anzahl}/{pool} questions.",
         "nochmal": "Again? /erneut",
         "typ_kopf": "{code} – {rolle}",
         "typ_zeile": "{emoji} {tier} · quadra {quadra}",
@@ -1032,6 +1032,9 @@ def balken(mittel, breite=10):
     return "".join("\u2593" if i == stelle else "\u2591" for i in range(breite))
 
 
+# Farbpunkt je Quadra, passend zum Farbakzent auf den Karten.
+QUADRA_PUNKT = {"Alpha": "\U0001F7E2", "Beta": "\U0001F534", "Gamma": "\U0001F535", "Delta": "\U0001F7E1"}
+
 def build_result_text(code, detail, anzahl=None, sprache="de"):
     """Ergebnis-Nachricht als HTML, in jeder Sprache gleich aufgebaut."""
     rohdaten = sozionik.TYPES[code]
@@ -1041,23 +1044,24 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
     relation = TEXTE[sprache]["relation"]
 
     zeilen = [
-        "<b>%s</b>" % ui(sprache, "dein_typ", code=code, rolle=eigener["rolle"]),
+        "\U0001F3AD <b>%s</b>" % ui(sprache, "dein_typ", code=code, rolle=eigener["rolle"]),
         "%s %s" % (rohdaten["emoji"], ui(sprache, "dein_tier", tier=eigener["tier"])),
         "",
-        "<b>%s</b>" % ui(sprache, "quadra", quadra=rohdaten["quadra"]),
+        "%s <b>%s</b>" % (QUADRA_PUNKT.get(rohdaten["quadra"], ""),
+                             ui(sprache, "quadra", quadra=rohdaten["quadra"])),
         quadra(sprache, rohdaten["quadra"]),
         "",
-        "<b>%s</b>" % ui(sprache, "staerken"),
+        "\U0001F4AA <b>%s</b>" % ui(sprache, "staerken"),
         eigener["staerken"],
         "",
-        "<b>%s</b>" % ui(sprache, "schwaechen"),
+        "\U0001F343 <b>%s</b>" % ui(sprache, "schwaechen"),
         eigener["schwaechen"],
         "",
-        "<b>%s</b>" % ui(sprache, "dual", code=rohdaten["dual"],
+        "\U0001F91D <b>%s</b>" % ui(sprache, "dual", code=rohdaten["dual"],
                          rolle=dual["rolle"], tier=dual["tier"]),
         relation["dual"],
         "",
-        "<b>%s</b>" % ui(sprache, "konflikt", code=rohdaten["konflikt"],
+        "\u26A1 <b>%s</b>" % ui(sprache, "konflikt", code=rohdaten["konflikt"],
                          rolle=konflikt["rolle"], tier=konflikt["tier"]),
         relation["konflikt"],
         "",
@@ -1072,7 +1076,7 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
     if not unsicher:
         zeilen += promi_block(sprache, code) + [""]
 
-    zeilen.append("<b>%s</b>" % ui(sprache, "achsen"))
+    zeilen.append("\U0001F4CA <b>%s</b>" % ui(sprache, "achsen"))
     for achse, erster, zweiter in sozionik.AXES:
         mittel = detail[achse]["mittel"]
         zeilen.append("%s/%s  %s  %s" % (
@@ -1081,18 +1085,19 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
         ))
 
     if unsicher:
-        zeilen.append(ui(sprache, "wenig_info"))
+        zeilen.append("\U0001F9E9 " + ui(sprache, "wenig_info"))
     elif ausgeglichen:
-        zeilen.append(ui(sprache, "alle_ausgeglichen"))
+        zeilen.append("\U0001F9E9 " + ui(sprache, "alle_ausgeglichen"))
     else:
-        zeilen.append(ui(sprache, "nachbarn",
+        zeilen.append("\U0001F9E9 " + ui(sprache, "nachbarn",
                          liste=", ".join(sozionik.nachbarn(code))))
 
     if anzahl:
         zeilen += ["", ui(sprache, "grundlage", anzahl=anzahl,
                           pool=sozionik.question_count())]
 
-    zeilen += ["", "<i>%s</i>" % disclaimer(sprache), "", ui(sprache, "nochmal")]
+    # Der Knopf "Nochmal" sitzt unter dem Ergebnis, darum hier kein Text mehr.
+    zeilen += ["", "<i>%s</i>" % disclaimer(sprache)]
     return "\n".join(zeilen)
 
 
@@ -1780,7 +1785,7 @@ def promi_block(sprache, code):
     eintraege = (TEXTE.get(sprache) or TEXTE["de"])["promis"].get(code) or []
     if not eintraege:
         return []
-    zeilen = ["<b>%s</b>" % ui(sprache, "promis_titel")]
+    zeilen = ["\U0001F31F <b>%s</b>" % ui(sprache, "promis_titel")]
     zeilen += ["\u2022 %s \u2013 %s." % (name, grund) for name, grund in eintraege]
     return zeilen
 
@@ -2353,3 +2358,28 @@ def tagesimpuls(sprache, datum=None):
     pool = (TEXTE.get(sprache) or TEXTE["de"])["impulse"]
     return pool[datum.toordinal() % len(pool)]
 
+# Titelbild beim ersten Start
+TEXTE["de"]["ui"]["cover_titel"] = "Dein Typ in fünf Minuten"
+TEXTE["de"]["ui"]["cover_untertitel"] = "16 Typen · 128 Fragen im Pool · vier Sprachen"
+TEXTE["de"]["ui"]["cover_caption"] = "Willkommen beim Sozionik-Test. Erst die Sprache, dann kurz oder genau, dann die Fragen."
+TEXTE["ru"]["ui"]["cover_titel"] = "Твой тип за пять минут"
+TEXTE["ru"]["ui"]["cover_untertitel"] = "16 типов · 128 вопросов · четыре языка"
+TEXTE["ru"]["ui"]["cover_caption"] = "Добро пожаловать в тест по соционике. Сначала язык, потом коротко или подробно, потом вопросы."
+TEXTE["uk"]["ui"]["cover_titel"] = "Твій тип за п'ять хвилин"
+TEXTE["uk"]["ui"]["cover_untertitel"] = "16 типів · 128 питань · чотири мови"
+TEXTE["uk"]["ui"]["cover_caption"] = "Вітаю в тесті із соціоніки. Спершу мова, потім коротко чи докладно, потім питання."
+TEXTE["en"]["ui"]["cover_titel"] = "Your type in five minutes"
+TEXTE["en"]["ui"]["cover_untertitel"] = "16 types · 128 questions · four languages"
+TEXTE["en"]["ui"]["cover_caption"] = "Welcome to the Sozionik test. Language first, then short or thorough, then the questions."
+TEXTE["de"]["ui"]["cover_schritte"] = "1 · Sprache wählen   2 · 24 oder 48 Fragen   3 · Dein Typ mit Tier"
+TEXTE["ru"]["ui"]["cover_schritte"] = "1 · Выбрать язык   2 · 24 или 48 вопросов   3 · Твой тип с животным"
+TEXTE["uk"]["ui"]["cover_schritte"] = "1 · Обрати мову   2 · 24 або 48 питань   3 · Твій тип із твариною"
+TEXTE["en"]["ui"]["cover_schritte"] = "1 · Pick a language   2 · 24 or 48 questions   3 · Your type with animal"
+TEXTE["de"]["ui"]["nochmal_knopf"] = "Nochmal"
+TEXTE["ru"]["ui"]["nochmal_knopf"] = "Ещё раз"
+TEXTE["uk"]["ui"]["nochmal_knopf"] = "Ще раз"
+TEXTE["en"]["ui"]["nochmal_knopf"] = "Again"
+TEXTE["de"]["ui"]["galerie_mehr"] = "Mehr zu diesem Typ"
+TEXTE["ru"]["ui"]["galerie_mehr"] = "Подробнее о типе"
+TEXTE["uk"]["ui"]["galerie_mehr"] = "Детальніше про тип"
+TEXTE["en"]["ui"]["galerie_mehr"] = "More about this type"
