@@ -8,8 +8,8 @@ Tier-Zuordnung nach Blatt "Korrekturen" = Katalog).
 import random
 
 # Antworten von links nach rechts, mit ihren Punktwerten.
-ANSWER_LABELS = ["Stimmt", "Eher ja", "Eher nein", "Stimmt nicht"]
-ANSWER_VALUES = [2, 1, -1, -2]
+ANSWER_LABELS = ["Stimmt", "Eher ja", "Weiß nicht", "Eher nein", "Stimmt nicht"]
+ANSWER_VALUES = [2, 1, 0, -1, -2]
 
 # Achsen: (Name, erster Buchstabe, zweiter Buchstabe)
 AXES = [
@@ -219,8 +219,9 @@ DISCLAIMER = "Nur zur Unterhaltung und Selbstreflexion. Keine Diagnose."
 PRO_ACHSE = 6
 
 
-def fragen_pro_lauf():
-    return PRO_ACHSE * len(AXES)
+def fragen_pro_lauf(anzahl_pro_achse=None):
+    """Wie viele Fragen ein Durchlauf stellt (Vorgabe: PRO_ACHSE je Achse)."""
+    return (anzahl_pro_achse or PRO_ACHSE) * len(AXES)
 
 
 def question_count():
@@ -412,6 +413,25 @@ RELATIONSTEXT = {
     "gleich": "Derselbe Typ. Ihr versteht euch ohne Erklärung, dafür fehlt die Reibung, "
               "die einen weiterbringt.",
 }
+
+
+def nachbarn(code):
+    """Die vier Typen, die genau eine Achse anders liegen.
+
+    Aus der Idee des Stichwort-Tests von socioniko.net: wenn die Beschreibung
+    nur halb passt, lohnt der Blick auf die Nachbartypen.
+    """
+    kurz = TYPES[code]["kurz"].upper()
+    namen = [eintrag[0] for eintrag in AXES]
+    ergebnis = []
+    for achse, erster, zweiter in AXES:
+        stelle = namen.index(achse)
+        anderer = zweiter if kurz[stelle] == erster else erster
+        neu = kurz[:stelle] + anderer + kurz[stelle + 1:]
+        nachbar = TYP_NAMEN.get(neu)
+        if nachbar and nachbar != code and nachbar not in ergebnis:
+            ergebnis.append(nachbar)
+    return ergebnis
 
 
 def achsen(code):

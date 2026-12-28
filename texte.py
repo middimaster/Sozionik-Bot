@@ -19,10 +19,10 @@ SPRACHEN = {
 }
 
 ANTWORTEN = {
-    "de": ["Stimmt", "Eher ja", "Eher nein", "Stimmt nicht"],
-    "ru": ["Верно", "Скорее да", "Скорее нет", "Неверно"],
-    "uk": ["Правильно", "Скоріше так", "Скоріше ні", "Неправильно"],
-    "en": ["Agree", "Rather yes", "Rather no", "Disagree"],
+    "de": ["Stimmt", "Eher ja", "Weiß nicht", "Eher nein", "Stimmt nicht"],
+    "ru": ["Верно", "Скорее да", "Не знаю", "Скорее нет", "Неверно"],
+    "uk": ["Правильно", "Скоріше так", "Не знаю", "Скоріше ні", "Неправильно"],
+    "en": ["Agree", "Rather yes", "Not sure", "Rather no", "Disagree"],
 }
 
 TEXTE = {
@@ -30,12 +30,13 @@ TEXTE = {
         "ui": {
             "begruessung": (
                 "Hallo! Hier ist der Sozionik-Test.\n\n"
-                "{anzahl} Fragen, jede mit vier Antworten. Dauert etwa fünf Minuten.\n"
+                "{anzahl} Fragen, jede mit fünf Antworten. Dauert etwa fünf Minuten.\n"
                 "Bei jedem Durchlauf kommen andere Fragen aus einem Pool von {pool}.\n\n"
                 "Am Ende bekommst du deinen Typ mit Tier, Quadra, Stärken und Schwächen, "
                 "dazu Dual und Konflikt.\n\n"
                 "Danach: /typen zeigt alle 16 Typen, /dual den Vergleich mit einem anderen Typ.\n\n"
-                "Ich speichere nichts: nach dem Ergebnis oder einem Neustart ist alles weg."
+                "Ich merke mir nur deinen Typ, damit /dual ihn kennt. Keine Antworten, "
+            "keine Namen. Mit /vergessen ist er wieder weg."
             ),
             "hilfe": (
                 "/start – Test beginnen\n"
@@ -44,6 +45,7 @@ TEXTE = {
                 "/typen – alle 16 Typen mit Tieren\n"
                 "/dual – Beziehung zu einem anderen Typ\n"
                 "/sprache – Sprache wechseln\n"
+                "/vergessen – gemerkten Typ löschen\n"
                 "/stats – Zahlen (nur für den Betreiber)\n"
                 "/hilfe – diese Übersicht"
             ),
@@ -91,7 +93,7 @@ TEXTE = {
             "dual": "Dual: {code} – {rolle} ({tier})",
             "konflikt": "Konflikt: {code} – {rolle} ({tier})",
             "achsen": "Deine Achsen",
-            "grundlage": "Grundlage: {anzahl} von {pool} Fragen, zufällig ausgewählt.",
+            "grundlage": "Grundlage: {anzahl} von {pool} Fragen.",
             "nochmal": "Nochmal? /erneut",
             "typ_kopf": "{code} – {rolle}",
             "typ_zeile": "{emoji} {tier} · Quadra {quadra}",
@@ -130,8 +132,8 @@ TEXTE = {
             "karte_disclaimer_2": "Keine Diagnose.",
         },
         "relation": {
-            "dual": "Der Typ, der dich am besten ergänzt. Mit ihm fühlt es sich leicht an.",
-            "konflikt": "Der Typ, an dem du dich am meisten reibst. Kostet Kraft, erklärt aber viel.",
+            "dual": "Der Typ, der dich am besten ergänzt. Mit ihm wird es leicht.",
+            "konflikt": "Der Typ, an dem du dich am meisten reibst. Kostet Kraft.",
             "gleich": (
                 "Derselbe Typ. Ihr versteht euch ohne Erklärung, dafür fehlt die Reibung, "
                 "die einen weiterbringt."
@@ -180,12 +182,13 @@ TEXTE["ru"] = {
     "ui": {
         "begruessung": (
             "Привет! Это тест по соционике.\n\n"
-            "{anzahl} вопросов, у каждого четыре ответа. Займёт около пяти минут.\n"
+            "{anzahl} вопросов, у каждого пять ответов. Займёт около пяти минут.\n"
             "Каждый раз вопросы другие, из набора в {pool}.\n\n"
             "В конце — твой тип с животным, квадра, сильные и слабые стороны, "
             "а также дуал и конфликт.\n\n"
             "Потом: /typen — все 16 типов, /dual — сравнение с другим типом.\n\n"
-            "Я ничего не сохраняю: после результата или перезапуска всё исчезает."
+            "Я запоминаю только твой тип, чтобы /dual его знал. Ни ответов, ни имён. "
+            "/vergessen удалит его."
         ),
         "hilfe": (
             "/start — начать тест\n"
@@ -194,6 +197,7 @@ TEXTE["ru"] = {
             "/typen — все 16 типов с животными\n"
             "/dual — отношения с другим типом\n"
             "/sprache — сменить язык\n"
+            "/vergessen — удалить сохранённый тип\n"
             "/stats — цифры (только для владельца)\n"
             "/hilfe — эта справка"
         ),
@@ -240,7 +244,7 @@ TEXTE["ru"] = {
         "dual": "Дуал: {code} – {rolle} ({tier})",
         "konflikt": "Конфликт: {code} – {rolle} ({tier})",
         "achsen": "Твои оси",
-        "grundlage": "Основа: {anzahl} из {pool} вопросов, выбраны случайно.",
+        "grundlage": "Основа: {anzahl} из {pool} вопросов.",
         "nochmal": "Ещё раз? /erneut",
         "typ_kopf": "{code} – {rolle}",
         "typ_zeile": "{emoji} {tier} · квадра {quadra}",
@@ -279,7 +283,7 @@ TEXTE["ru"] = {
     },
     "relation": {
         "dual": "Тип, который лучше всего тебя дополняет. С ним легко.",
-        "konflikt": "Тип, с которым больше всего трения. Забирает силы, но много объясняет.",
+        "konflikt": "Тип, с которым больше всего трения. Забирает силы.",
         "gleich": (
             "Тот же тип. Понимаете друг друга без слов, но не хватает трения, "
             "которое двигает вперёд."
@@ -360,12 +364,13 @@ TEXTE["uk"] = {
     "ui": {
         "begruessung": (
             "Привіт! Це тест із соціоніки.\n\n"
-            "{anzahl} питань, у кожного чотири відповіді. Займе близько п'яти хвилин.\n"
+            "{anzahl} питань, у кожного п'ять відповідей. Займе близько п'яти хвилин.\n"
             "Щоразу питання інші, з набору на {pool}.\n\n"
             "Наприкінці — твій тип із твариною, квадра, сильні та слабкі сторони, "
             "а також дуал і конфлікт.\n\n"
             "Потім: /typen — усі 16 типів, /dual — порівняння з іншим типом.\n\n"
-            "Я нічого не зберігаю: після результату або перезапуску все зникає."
+            "Я запам'ятовую лише твій тип, щоб /dual його знав. Ні відповідей, ні імен. "
+            "/vergessen видалить його."
         ),
         "hilfe": (
             "/start — почати тест\n"
@@ -374,6 +379,7 @@ TEXTE["uk"] = {
             "/typen — усі 16 типів із тваринами\n"
             "/dual — стосунки з іншим типом\n"
             "/sprache — змінити мову\n"
+            "/vergessen — видалити збережений тип\n"
             "/stats — цифри (лише для власника)\n"
             "/hilfe — ця довідка"
         ),
@@ -420,7 +426,7 @@ TEXTE["uk"] = {
         "dual": "Дуал: {code} – {rolle} ({tier})",
         "konflikt": "Конфлікт: {code} – {rolle} ({tier})",
         "achsen": "Твої осі",
-        "grundlage": "Основа: {anzahl} з {pool} питань, обрані випадково.",
+        "grundlage": "Основа: {anzahl} з {pool} питань.",
         "nochmal": "Ще раз? /erneut",
         "typ_kopf": "{code} – {rolle}",
         "typ_zeile": "{emoji} {tier} · квадра {quadra}",
@@ -459,7 +465,7 @@ TEXTE["uk"] = {
     },
     "relation": {
         "dual": "Тип, який найкраще тебе доповнює. З ним легко.",
-        "konflikt": "Тип, з яким найбільше тертя. Забирає сили, але багато пояснює.",
+        "konflikt": "Тип, з яким найбільше тертя. Забирає сили.",
         "gleich": (
             "Той самий тип. Розумієте одне одного без слів, але бракує тертя, "
             "яке рухає вперед."
@@ -540,12 +546,13 @@ TEXTE["en"] = {
     "ui": {
         "begruessung": (
             "Hello! This is the Sozionik test.\n\n"
-            "{anzahl} questions, four answers each. Takes about five minutes.\n"
+            "{anzahl} questions, five answers each. Takes about five minutes.\n"
             "Every run draws different questions from a pool of {pool}.\n\n"
             "At the end you get your type with animal, quadra, strengths and weaknesses, "
             "plus dual and conflict.\n\n"
             "After that: /typen shows all 16 types, /dual compares you with another type.\n\n"
-            "I store nothing: after the result or a restart, everything is gone."
+            "I only remember your type so /dual knows it. No answers, no names. "
+            "/vergessen deletes it."
         ),
         "hilfe": (
             "/start – start the test\n"
@@ -554,6 +561,7 @@ TEXTE["en"] = {
             "/typen – all 16 types with animals\n"
             "/dual – relationship with another type\n"
             "/sprache – change language\n"
+            "/vergessen – delete the saved type\n"
             "/stats – numbers (owner only)\n"
             "/hilfe – this overview"
         ),
@@ -600,7 +608,7 @@ TEXTE["en"] = {
         "dual": "Dual: {code} – {rolle} ({tier})",
         "konflikt": "Conflict: {code} – {rolle} ({tier})",
         "achsen": "Your axes",
-        "grundlage": "Based on {anzahl} of {pool} questions, chosen at random.",
+        "grundlage": "Based on {anzahl} of {pool} questions.",
         "nochmal": "Again? /erneut",
         "typ_kopf": "{code} – {rolle}",
         "typ_zeile": "{emoji} {tier} · quadra {quadra}",
@@ -639,7 +647,7 @@ TEXTE["en"] = {
     },
     "relation": {
         "dual": "The type that complements you best. It feels easy with them.",
-        "konflikt": "The type you clash with most. Costs energy, but explains a lot.",
+        "konflikt": "The type you clash with most. Costs energy.",
         "gleich": (
             "The same type. You understand each other without words, but the friction "
             "that moves you forward is missing."
@@ -993,16 +1001,32 @@ def _staerke_wort(sprache, mittel, erster, zweiter):
 # Nachrichten bauen
 # ---------------------------------------------------------------------------
 
-def build_result_text(code, detail, anzahl=None, sprache="de"):
-    """Ergebnis-Nachricht als HTML. Deutsch kommt unveraendert aus sozionik."""
-    if sprache == "de":
-        text = sozionik.build_result_text(code, detail, anzahl)
-        return text.replace(
-            "<b>Deine Achsen</b>",
-            "\n".join(promi_block("de", code)) + "\n\n<b>Deine Achsen</b>",
-            1,
-        )
+def _staerke_wort(sprach_code, mittel, erster, zweiter):
+    """Aus dem Mittelwert einer Achse ein Wort machen, z.B. 'I deutlich'."""
+    if abs(mittel) < 0.05:
+        return ui(sprach_code, "staerke_ausgeglichen")
+    seite = erster if mittel > 0 else zweiter
+    if abs(mittel) <= 0.5:
+        wort = ui(sprach_code, "staerke_knapp")
+    elif abs(mittel) < 1.2:
+        wort = ui(sprach_code, "staerke_klar")
+    else:
+        wort = ui(sprach_code, "staerke_deutlich")
+    return "%s %s" % (seite, wort)
 
+
+def balken(mittel, breite=10):
+    """Schieberegler fuer eine Achse: links der erste Buchstabe, rechts der zweite.
+
+    Der Mittelwert liegt zwischen -2 und +2. -2 heisst ganz rechts, +2 ganz links.
+    """
+    stelle = int(round((2 - mittel) / 4 * (breite - 1)))
+    stelle = max(0, min(breite - 1, stelle))
+    return "".join("\u2593" if i == stelle else "\u2591" for i in range(breite))
+
+
+def build_result_text(code, detail, anzahl=None, sprache="de"):
+    """Ergebnis-Nachricht als HTML, in jeder Sprache gleich aufgebaut."""
     rohdaten = sozionik.TYPES[code]
     eigener = typ(sprache, code)
     dual = typ(sprache, rohdaten["dual"])
@@ -1031,14 +1055,19 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
         relation["konflikt"],
         "",
     ]
-    zeilen += promi_block(sprache, code) + [""]
-    zeilen.append("<b>%s</b>" % ui(sprache, "achsen"))
 
+    zeilen += promi_block(sprache, code) + [""]
+
+    zeilen.append("<b>%s</b>" % ui(sprache, "achsen"))
     for achse, erster, zweiter in sozionik.AXES:
-        zeilen.append("%s/%s: %s" % (
-            erster, zweiter,
-            _staerke_wort(sprache, detail[achse]["mittel"], erster, zweiter),
+        mittel = detail[achse]["mittel"]
+        zeilen.append("%s/%s  %s  %s" % (
+            erster, zweiter, balken(mittel),
+            _staerke_wort(sprache, mittel, erster, zweiter),
         ))
+
+    zeilen.append(ui(sprache, "nachbarn",
+                     liste=", ".join(sozionik.nachbarn(code))))
 
     if anzahl:
         zeilen += ["", ui(sprache, "grundlage", anzahl=anzahl,
@@ -1049,10 +1078,7 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
 
 
 def build_dual_text(a, b, sprache="de"):
-    """Beziehungsauswertung in Saetzen. Deutsch kommt unveraendert aus sozionik."""
-    if sprache == "de":
-        return sozionik.build_dual_text(a, b)
-
+    """Beziehungsauswertung in Saetzen."""
     info = sozionik.beziehung(a, b)
     texte = TEXTE[sprache]
     eigener = typ(sprache, a)
@@ -1103,18 +1129,18 @@ def build_dual_text(a, b, sprache="de"):
 
     if harmonien:
         zeilen.append("<b>%s</b>" % ui(sprache, "was_zusammengeht"))
-        zeilen += ["• " + text for text in harmonien]
+        zeilen += ["\u2022 " + text for text in harmonien]
         zeilen.append("")
     if reibungen:
         zeilen.append("<b>%s</b>" % ui(sprache, "was_reibt"))
-        zeilen += ["• " + text for text in reibungen]
+        zeilen += ["\u2022 " + text for text in reibungen]
         zeilen.append("")
 
     fragen = [texte["fragen_dual"][achse] for achse in info["verschieden"]][:2]
     if not fragen:
         fragen = [texte["fragen_dual"]["gleich"]]
     zeilen.append("<b>%s</b>" % ui(sprache, "zum_reden"))
-    zeilen += ["• " + text for text in fragen]
+    zeilen += ["\u2022 " + text for text in fragen]
     zeilen += ["", ui(sprache, "gespraechsanregung"), "",
                "<i>%s</i>" % disclaimer(sprache)]
     return "\n".join(zeilen)
@@ -1122,9 +1148,6 @@ def build_dual_text(a, b, sprache="de"):
 
 def build_type_text(code, sprache="de"):
     """Kurzportraet eines Typs fuer /typen."""
-    if sprache == "de":
-        return sozionik.build_type_text(code)
-
     rohdaten = sozionik.TYPES[code]
     eigener = typ(sprache, code)
     dual = typ(sprache, rohdaten["dual"])
@@ -1145,30 +1168,32 @@ def build_type_text(code, sprache="de"):
         "<b>%s</b>" % ui(sprache, "konflikt", code=rohdaten["konflikt"],
                          rolle=konflikt["rolle"], tier=konflikt["tier"]),
         "",
+        "<b>%s</b>" % ui(sprache, "promis_titel"),
+        ", ".join(name for name, _ in (TEXTE[sprache]["promis"].get(code) or [])),
+        "",
         "<i>%s</i>" % disclaimer(sprache),
     ])
 
 
 def typen_uebersicht(sprache="de"):
-    """Alle 16 Typen als Liste, fuer /typen."""
-    if sprache == "de":
-        return sozionik.typen_uebersicht()
-
+    """Alle 16 Typen, nach Quadra gruppiert."""
     zeilen = ["<b>%s</b>" % ui(sprache, "typen_titel"),
               ui(sprache, "typen_hinweis"), ""]
-    for code in sozionik.TYPES:
-        rohdaten = sozionik.TYPES[code]
-        eigener = typ(sprache, code)
-        zeilen.append("%s %s · %s – %s" % (rohdaten["emoji"], code,
-                                           eigener["rolle"], eigener["tier"]))
-    return "\n".join(zeilen)
+    for quadra_name in ("Alpha", "Beta", "Gamma", "Delta"):
+        zeilen.append("<b>%s</b>" % ui(sprache, "quadra_kopf", quadra=quadra_name))
+        for code in sozionik.TYPES:
+            if sozionik.TYPES[code]["quadra"] != quadra_name:
+                continue
+            rohdaten = sozionik.TYPES[code]
+            eigener = typ(sprache, code)
+            zeilen.append("%s %s \u00b7 %s \u2013 %s" % (
+                rohdaten["emoji"], code, eigener["rolle"], eigener["tier"]))
+        zeilen.append("")
+    return "\n".join(zeilen).rstrip()
 
 
 def kurzinfo(code, sprache="de"):
     """Die Zeilen fuer die Teilen-Karte."""
-    if sprache == "de":
-        return sozionik.kurzinfo(code)
-
     rohdaten = sozionik.TYPES[code]
     eigener = typ(sprache, code)
     return {
@@ -1739,3 +1764,62 @@ def promi_block(sprache, code):
     zeilen += ["\u2022 %s \u2013 %s." % (name, grund) for name, grund in eintraege]
     return zeilen
 
+# Zusaetzliche Bausteine fuer Fortschritt, Laenge, Nachbartypen und den gespeicherten Typ
+TEXTE["de"]["ui"]["fortschritt_halbzeit"] = "Halbzeit, die Hälfte ist geschafft."
+TEXTE["de"]["ui"]["fortschritt_rest"] = "Noch {anzahl} Fragen."
+TEXTE["de"]["ui"]["nachbarn"] = "Passt nur halb? Eine Achse anders: {liste}."
+TEXTE["de"]["ui"]["quadra_kopf"] = "Quadra {quadra}"
+TEXTE["de"]["ui"]["laenge_frage"] = "Wie genau soll es sein?"
+TEXTE["de"]["ui"]["laenge_kurz"] = "Kurz · 24 Fragen"
+TEXTE["de"]["ui"]["laenge_lang"] = "Genau · 48 Fragen"
+TEXTE["de"]["ui"]["gespeichert"] = "Deinen Typ merke ich, damit /dual ihn kennt. Mit /vergessen ist er wieder weg."
+TEXTE["de"]["ui"]["vergessen_weg"] = "Gelöscht. Ich kenne deinen Typ nicht mehr."
+TEXTE["de"]["ui"]["willkommen_zurueck"] = "Dein letzter Typ: {code} – {rolle}."
+TEXTE["de"]["ui"]["dual_gespeichert"] = "Dein Typ ist gespeichert: {code}. Und welcher ist der andere?"
+TEXTE["de"]["ui"]["karte_dual_knopf"] = "Karte zu zweit"
+TEXTE["de"]["ui"]["karte_dual_caption"] = "Karte für euch beide, zum Weiterleiten."
+TEXTE["ru"]["ui"]["fortschritt_halbzeit"] = "Половина позади."
+TEXTE["ru"]["ui"]["fortschritt_rest"] = "Осталось {anzahl} вопросов."
+TEXTE["ru"]["ui"]["nachbarn"] = "Только половина? Одна ось иначе: {liste}."
+TEXTE["ru"]["ui"]["quadra_kopf"] = "Квадра {quadra}"
+TEXTE["ru"]["ui"]["laenge_frage"] = "Насколько подробно?"
+TEXTE["ru"]["ui"]["laenge_kurz"] = "Коротко · 24 вопроса"
+TEXTE["ru"]["ui"]["laenge_lang"] = "Подробно · 48 вопросов"
+TEXTE["ru"]["ui"]["gespeichert"] = "Твой тип я запоминаю, чтобы /dual его знал. /vergessen удалит его."
+TEXTE["ru"]["ui"]["vergessen_weg"] = "Удалено. Я больше не знаю твой тип."
+TEXTE["ru"]["ui"]["willkommen_zurueck"] = "Твой прошлый тип: {code} – {rolle}."
+TEXTE["ru"]["ui"]["dual_gespeichert"] = "Твой тип сохранён: {code}. А у другого?"
+TEXTE["ru"]["ui"]["karte_dual_knopf"] = "Карточка на двоих"
+TEXTE["ru"]["ui"]["karte_dual_caption"] = "Карточка для вас двоих, можно переслать."
+TEXTE["uk"]["ui"]["fortschritt_halbzeit"] = "Половину пройдено."
+TEXTE["uk"]["ui"]["fortschritt_rest"] = "Залишилося {anzahl} питань."
+TEXTE["uk"]["ui"]["nachbarn"] = "Лише половина? Одна вісь інакше: {liste}."
+TEXTE["uk"]["ui"]["quadra_kopf"] = "Квадра {quadra}"
+TEXTE["uk"]["ui"]["laenge_frage"] = "Наскільки докладно?"
+TEXTE["uk"]["ui"]["laenge_kurz"] = "Коротко · 24 питання"
+TEXTE["uk"]["ui"]["laenge_lang"] = "Докладно · 48 питань"
+TEXTE["uk"]["ui"]["gespeichert"] = "Твій тип я запам'ятовую, щоб /dual його знав. /vergessen видалить його."
+TEXTE["uk"]["ui"]["vergessen_weg"] = "Видалено. Я більше не знаю твій тип."
+TEXTE["uk"]["ui"]["willkommen_zurueck"] = "Твій минулий тип: {code} – {rolle}."
+TEXTE["uk"]["ui"]["dual_gespeichert"] = "Твій тип збережено: {code}. А в іншого?"
+TEXTE["uk"]["ui"]["karte_dual_knopf"] = "Картка на двох"
+TEXTE["uk"]["ui"]["karte_dual_caption"] = "Картка для вас двох, можна переслати."
+TEXTE["en"]["ui"]["fortschritt_halbzeit"] = "Halfway there."
+TEXTE["en"]["ui"]["fortschritt_rest"] = "{anzahl} questions to go."
+TEXTE["en"]["ui"]["nachbarn"] = "Only half right? One axis away: {liste}."
+TEXTE["en"]["ui"]["quadra_kopf"] = "Quadra {quadra}"
+TEXTE["en"]["ui"]["laenge_frage"] = "How thorough should it be?"
+TEXTE["en"]["ui"]["laenge_kurz"] = "Short · 24 questions"
+TEXTE["en"]["ui"]["laenge_lang"] = "Thorough · 48 questions"
+TEXTE["en"]["ui"]["gespeichert"] = "I remember your type so /dual knows it. /vergessen deletes it."
+TEXTE["en"]["ui"]["vergessen_weg"] = "Deleted. I no longer know your type."
+TEXTE["en"]["ui"]["willkommen_zurueck"] = "Your last type: {code} – {rolle}."
+TEXTE["en"]["ui"]["dual_gespeichert"] = "Your type is saved: {code}. And the other person?"
+TEXTE["en"]["ui"]["karte_dual_knopf"] = "Card for two"
+TEXTE["en"]["ui"]["karte_dual_caption"] = "A card for both of you, ready to forward."
+
+# Meldung nach der Laengenwahl
+TEXTE["de"]["ui"]["laenge_gewaehlt"] = "Alles klar, {anzahl} Fragen."
+TEXTE["ru"]["ui"]["laenge_gewaehlt"] = "Хорошо, {anzahl} вопросов."
+TEXTE["uk"]["ui"]["laenge_gewaehlt"] = "Гаразд, {anzahl} питань."
+TEXTE["en"]["ui"]["laenge_gewaehlt"] = "Alright, {anzahl} questions."

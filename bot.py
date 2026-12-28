@@ -41,11 +41,11 @@ log = logging.getLogger("sozionik-bot")
 SPRACHWAHL = "Sprache wählen · Выберите язык · Оберіть мову · Choose language"
 
 
-def begruessung(sprache):
+def begruessung(sprache, pro_achse=None):
     return texte.ui(
         sprache,
         "begruessung",
-        anzahl=sozionik.fragen_pro_lauf(),
+        anzahl=sozionik.fragen_pro_lauf(pro_achse),
         pool=sozionik.question_count(),
     )
 
@@ -124,6 +124,45 @@ def statistik_lesen():
         for i in range(0, len(typen) - 1, 2):
             verteilung[str(typen[i])] = int(typen[i + 1])
     return int(gesamt or 0), int(woche or 0), verteilung
+
+
+def typ_schluessel(user_id):
+    return "sozionik:typ:%s" % user_id
+
+
+def typ_speichern(user_id, code):
+    """Nur der Typ, damit /dual ihn kennt. Kein Name, keine Antworten."""
+    if not statistik_eingerichtet():
+        return False
+    try:
+        upstash([["SET", typ_schluessel(user_id), code]])
+        return True
+    except Exception as fehler:
+        log.warning("Typ nicht gespeichert: %s", fehler)
+        return False
+
+
+def typ_lesen(user_id):
+    if not statistik_eingerichtet():
+        return None
+    try:
+        antwort = upstash([["GET", typ_schluessel(user_id)]])
+        wert = antwort[0] if antwort else None
+        return wert if wert in sozionik.TYPES else None
+    except Exception as fehler:
+        log.warning("Typ nicht gelesen: %s", fehler)
+        return None
+
+
+def typ_loeschen(user_id):
+    if not statistik_eingerichtet():
+        return False
+    try:
+        upstash([["DEL", typ_schluessel(user_id)]])
+        return True
+    except Exception as fehler:
+        log.warning("Typ nicht geloescht: %s", fehler)
+        return False
 
 
 def ist_admin(update):
@@ -264,6 +303,72 @@ def baue_karte(code, sprache="de"):
     return puffer.getvalue()
 
 
+def baue_dual_karte(a, b, sprache="de"):
+    """Karte mit beiden Tieren und der Beziehung, zum Weiterleiten."""
+    info = sozionik.beziehung(a, b)
+    links = Image.open(io.BytesIO(assets.bild(a))).convert("RGB")
+    rechts = Image.open(io.BytesIO(assets.bild(b))).convert("RGB")
+    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
+    halb = KARTE_BREITE // 2
+    karte.paste(links.resize((halb, KARTE_FOTO), Image.LANCZOS), (0, 0))
+    karte.paste(rechts.resize((halb, KARTE_FOTO), Image.LANCZOS), (halb, 0))
+
+    zeichner = ImageDraw.Draw(karte)
+    innen = KARTE_BREITE - 2 * KARTE_RAND
+
+    zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True), fill=TEAL)
+
+    typ_a = texte.typ(sprache, a)
+    typ_b = texte.typ(sprache, b)
+    namenszeile = "%s %s + %s %s" % (a, typ_a["tier"], b, typ_b["tier"])
+    zeichner.text((KARTE_RAND, 798), namenszeile,
+                  font=passende_schrift(zeichner, namenszeile, 46, innen, fett=True), fill=INK)
+
+    if info["dual"]:
+        etikett = texte.ui(sprache, "relation_dual")
+    elif info["konflikt"]:
+        etikett = texte.ui(sprache, "relation_konflikt")
+    elif info["gleich"]:
+        etikett = texte.ui(sprache, "relation_gleich")
+    else:
+        etikett = ""
+    if etikett:
+        zeichner.text((KARTE_RAND, 872), etikett,
+                      font=assets.schrift(56, fett=True), fill=TEAL)
+
+    rollenzeile = "%s - %s" % (typ_a["rolle"], typ_b["rolle"])
+    zeichner.text((KARTE_RAND, 950), rollenzeile,
+                  font=passende_schrift(zeichner, rollenzeile, 32, innen), fill=GRAU)
+
+    zeichner.line([(KARTE_RAND, 1030), (KARTE_BREITE - KARTE_RAND, 1030)], fill=LINIE, width=2)
+
+    if info["dual"]:
+        satz = texte.TEXTE[sprache]["relation"]["dual"]
+    elif info["konflikt"]:
+        satz = texte.TEXTE[sprache]["relation"]["konflikt"]
+    elif info["gleich"]:
+        satz = texte.TEXTE[sprache]["relation"]["gleich"]
+    else:
+        satz = texte.ui(sprache, "kein_dual")
+    satz_schrift = assets.schrift(30)
+    y = 1060
+    for zeile in umbrechen(zeichner, satz, satz_schrift, innen)[:3]:
+        zeichner.text((KARTE_RAND, y), zeile, font=satz_schrift, fill=INK)
+        y += 42
+
+    zeichner.line([(KARTE_RAND, 1226), (KARTE_BREITE - KARTE_RAND, 1226)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 1250), texte.ui(sprache, "karte_disclaimer_1"),
+                  font=assets.schrift(28), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1288), texte.ui(sprache, "karte_disclaimer_2"),
+                  font=assets.schrift(28), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot",
+                  font=assets.schrift(28, fett=True), fill=TEAL)
+
+    puffer = io.BytesIO()
+    karte.save(puffer, "JPEG", quality=90, optimize=True)
+    return puffer.getvalue()
+
+
 def antwort_tastatur(index, sprache="de"):
     """Vier Antworten untereinander, jede ein Knopf."""
     return InlineKeyboardMarkup(
@@ -286,9 +391,23 @@ def typen_tastatur(praefix):
     return InlineKeyboardMarkup(reihen)
 
 
+def fortschritt(position, gesamt, sprache="de", breite=20):
+    """Balken plus Zwischenmeldung, damit man sieht, wie weit man ist."""
+    stand = int(round(breite * (position + 1) / float(gesamt)))
+    stand = max(1, min(breite, stand))
+    leiste = "\u2593" * stand + "\u2591" * (breite - stand)
+    zeilen = ["%s  %d/%d" % (leiste, position + 1, gesamt)]
+    if position + 1 == gesamt // 2:
+        zeilen.append(texte.ui(sprache, "fortschritt_halbzeit"))
+    elif gesamt - (position + 1) == 6:
+        zeilen.append(texte.ui(sprache, "fortschritt_rest", anzahl=6))
+    return "\n".join(zeilen)
+
+
 def frage_text(position, fragen, sprache="de"):
-    return "{kopf}\n\n{frage}".format(
+    return "{kopf}\n{stand}\n\n{frage}".format(
         kopf=texte.ui(sprache, "frage_kopf", nummer=position + 1, anzahl=len(fragen)),
+        stand=fortschritt(position, len(fragen), sprache),
         frage=texte.frage(sprache, fragen[position]),
     )
 
@@ -311,16 +430,70 @@ async def frage_schicken(update, context, position):
         await update.message.reply_text(text, reply_markup=tastatur)
 
 
+async def laenge_fragen(update, context):
+    """Kurz (24 Fragen) oder genau (48) fragen."""
+    sprache = sprache_von(context)
+    tastatur = InlineKeyboardMarkup([
+        [InlineKeyboardButton(texte.ui(sprache, "laenge_kurz"), callback_data="l:6")],
+        [InlineKeyboardButton(texte.ui(sprache, "laenge_lang"), callback_data="l:12")],
+    ])
+    if update.callback_query:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=texte.ui(sprache, "laenge_frage"),
+            reply_markup=tastatur,
+        )
+    else:
+        await update.effective_message.reply_text(
+            texte.ui(sprache, "laenge_frage"), reply_markup=tastatur
+        )
+
+
+async def test_starten(update, context):
+    """Erklaerung schicken und die erste Frage stellen."""
+    sprache = sprache_von(context)
+    pro_achse = context.user_data.get("pro_achse") or sozionik.PRO_ACHSE
+    context.user_data["answers"] = {}
+    context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id, text=begruessung(sprache, pro_achse)
+    )
+    await frage_schicken(update, context, 0)
+
+
+async def laenge_gewaehlt(update, context, wert):
+    query = update.callback_query
+    sprache = sprache_von(context)
+    try:
+        pro_achse = int(wert)
+    except (TypeError, ValueError):
+        await query.answer()
+        return
+    if pro_achse not in (6, 12):
+        await query.answer()
+        return
+    context.user_data["pro_achse"] = pro_achse
+    await query.answer()
+    try:
+        await query.edit_message_text(
+            texte.ui(sprache, "laenge_gewaehlt",
+                     anzahl=sozionik.fragen_pro_lauf(pro_achse))
+        )
+    except Exception:
+        pass
+    await test_starten(update, context)
+
+
 async def start(update, context):
     if not context.user_data.get("sprache"):
         await update.effective_message.reply_text(
             SPRACHWAHL, reply_markup=sprache_tastatur()
         )
         return
-    context.user_data["answers"] = {}
-    context.user_data["fragen"] = sozionik.waehle_fragen()
-    await update.effective_message.reply_text(begruessung(sprache_von(context)))
-    await frage_schicken(update, context, 0)
+    if not context.user_data.get("pro_achse"):
+        await laenge_fragen(update, context)
+        return
+    await test_starten(update, context)
 
 
 async def sprache_befehl(update, context):
@@ -339,24 +512,24 @@ async def sprache_gewaehlt(update, context, sprache):
     await query.answer(
         texte.ui(sprache, "sprache_gesetzt", sprache=texte.sprache_name(sprache))
     )
-    context.user_data["answers"] = {}
-    context.user_data["fragen"] = sozionik.waehle_fragen()
     try:
-        await query.edit_message_text(begruessung(sprache))
+        await query.edit_message_text(
+            texte.ui(sprache, "sprache_gesetzt", sprache=texte.sprache_name(sprache))
+        )
     except Exception:
         # Zweimal auf denselben Knopf getippt: Text ist schon da, nicht schlimm.
         pass
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id,
-        text=frage_text(0, context.user_data["fragen"], sprache),
-        reply_markup=antwort_tastatur(0, sprache),
-    )
+    await laenge_fragen(update, context)
 
 
 async def erneut(update, context):
     sprache = sprache_von(context)
+    if not context.user_data.get("pro_achse"):
+        await laenge_fragen(update, context)
+        return
+    pro_achse = context.user_data["pro_achse"]
     context.user_data["answers"] = {}
-    context.user_data["fragen"] = sozionik.waehle_fragen()
+    context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
     await update.effective_message.reply_text(texte.ui(sprache, "erneut"))
     await frage_schicken(update, context, 0)
 
@@ -372,6 +545,15 @@ async def hilfe(update, context):
     await update.effective_message.reply_text(texte.ui(sprache_von(context), "hilfe"))
 
 
+async def vergessen(update, context):
+    """/vergessen: den gespeicherten Typ loeschen."""
+    sprache = sprache_von(context)
+    context.user_data.pop("mein_typ", None)
+    if update.effective_user:
+        await asyncio.to_thread(typ_loeschen, update.effective_user.id)
+    await update.effective_message.reply_text(texte.ui(sprache, "vergessen_weg"))
+
+
 async def typen(update, context):
     await update.effective_message.reply_text(
         texte.typen_uebersicht(sprache_von(context)),
@@ -383,6 +565,10 @@ async def typen(update, context):
 async def dual(update, context):
     sprache = sprache_von(context)
     eigene = context.user_data.get("mein_typ")
+    if not eigene and update.effective_user:
+        eigene = await asyncio.to_thread(typ_lesen, update.effective_user.id)
+        if eigene:
+            context.user_data["mein_typ"] = eigene
     argumente = context.args or []
 
     if argumente:
@@ -406,7 +592,7 @@ async def dual(update, context):
 
     if eigene:
         await update.effective_message.reply_text(
-            texte.ui(sprache, "dual_partner"),
+            texte.ui(sprache, "dual_gespeichert", code=eigene),
             reply_markup=typen_tastatur("d2"),
         )
     else:
@@ -504,6 +690,9 @@ async def ergebnis(update, context):
     # Statistik: nur der Typ und die Kalenderwoche, nichts Personenbezogenes.
     await asyncio.to_thread(statistik_schreiben, code)
 
+    # Eigener Typ, damit /dual ihn kennt. Mit /vergessen wieder weg.
+    await asyncio.to_thread(typ_speichern, update.effective_user.id, code)
+
 
 async def typ_zeigen(update, context, code):
     query = update.callback_query
@@ -527,8 +716,30 @@ async def typ_zeigen(update, context, code):
 
 
 async def dual_zeigen(update, context, eigene, partner):
+    sprache = sprache_von(context)
+    knopf = InlineKeyboardMarkup([[
+        InlineKeyboardButton(texte.ui(sprache, "karte_dual_knopf"),
+                             callback_data="kd:%s:%s" % (eigene, partner))
+    ]])
     await update.callback_query.edit_message_text(
-        texte.build_dual_text(eigene, partner, sprache_von(context)), parse_mode="HTML"
+        texte.build_dual_text(eigene, partner, sprache),
+        parse_mode="HTML",
+        reply_markup=knopf,
+    )
+
+
+async def dual_karte_senden(update, context, a, b):
+    query = update.callback_query
+    sprache = sprache_von(context)
+    if a not in sozionik.TYPES or b not in sozionik.TYPES:
+        await query.answer()
+        return
+    await query.answer(texte.ui(sprache, "karte_bauen"))
+    daten = baue_dual_karte(a, b, sprache)
+    await context.bot.send_photo(
+        chat_id=update.effective_chat.id,
+        photo=io.BytesIO(daten),
+        caption=texte.ui(sprache, "karte_dual_caption"),
     )
 
 
@@ -555,6 +766,14 @@ async def callback(update, context):
 
     if art == "s":
         await sprache_gewaehlt(update, context, wert)
+    elif art == "l":
+        await laenge_gewaehlt(update, context, wert)
+    elif art == "kd":
+        teile = daten.split(":")
+        if len(teile) == 3:
+            await dual_karte_senden(update, context, teile[1], teile[2])
+        else:
+            await query.answer()
     elif art == "a":
         await antwort(update, context)
     elif art == "t":
@@ -661,6 +880,7 @@ def main():
     app.add_handler(CommandHandler("dual", dual))
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("sprache", sprache_befehl))
+    app.add_handler(CommandHandler("vergessen", vergessen))
     app.add_handler(CallbackQueryHandler(callback))
 
     meldung("Bot laeuft. Beenden mit Strg+C.")
