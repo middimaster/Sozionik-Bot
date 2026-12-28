@@ -24,13 +24,21 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from PIL import Image, ImageDraw
-from telegram import InputMediaPhoto, InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import (
+    BotCommand,
+    InputMediaPhoto,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    Update,
+)
 from telegram.error import InvalidToken
 from telegram.ext import (
     ApplicationBuilder,
     CallbackQueryHandler,
     CommandHandler,
     ContextTypes,
+    MessageHandler,
+    filters,
 )
 
 import assets
@@ -900,7 +908,8 @@ async def start(update, context):
 
     if not context.user_data.get("sprache"):
         await update.effective_message.reply_text(
-            SPRACHWAHL, reply_markup=sprache_tastatur()
+            texte.TEXTE["start_kontext"] + "\n\n" + SPRACHWAHL,
+            reply_markup=sprache_tastatur(),
         )
         return
     if not context.user_data.get("pro_achse"):
@@ -951,6 +960,43 @@ async def erneut(update, context):
     else:
         await context.bot.send_message(chat_id=update.effective_chat.id, text=hinweis)
     await frage_schicken(update, context, 0)
+
+
+async def freitext(update, context):
+    """Alles, was kein Befehl ist: freundlich zurueck auf die Spur."""
+    sprache = sprache_von(context)
+    await update.effective_message.reply_text(texte.ui(sprache, "freitext"))
+
+
+async def gruppen_hinweis(update, context):
+    """Im Gruppenchat einmal sagen, dass der Test privat laeuft, dann Ruhe."""
+    gewarnt = context.bot_data.setdefault("gruppen_gewarnt", set())
+    chat_id = update.effective_chat.id if update.effective_chat else None
+    if chat_id in gewarnt:
+        return
+    if len(gewarnt) > 500:
+        gewarnt.clear()
+    gewarnt.add(chat_id)
+    try:
+        await update.effective_message.reply_text(texte.ui(sprache_von(context), "nur_privat"))
+    except Exception as fehler:
+        log.warning("Gruppen-Hinweis nicht gesendet: %s", fehler)
+
+
+async def befehle_setzen(app):
+    """Das Telegram-Befehlsmenue fuellen, damit / die Befehle anzeigt."""
+    try:
+        for sprache in texte.SPRACHEN:
+            await app.bot.set_my_commands(
+                [BotCommand(name, text) for name, text in texte.befehle_liste(sprache)],
+                language_code=sprache,
+            )
+        await app.bot.set_my_commands(
+            [BotCommand(name, text) for name, text in texte.befehle_liste("de")]
+        )
+        meldung("Befehlsmenue gesetzt.")
+    except Exception as fehler:
+        log.warning("Befehlsmenue nicht gesetzt: %s", fehler)
 
 
 async def abbrechen(update, context):
@@ -1353,6 +1399,11 @@ async def karte_senden(update, context, code):
 
 async def callback(update, context):
     query = update.callback_query
+    chat = update.effective_chat
+    if chat is not None and getattr(chat, "type", "private") in ("group", "supergroup"):
+        # Im Gruppenchat laeuft nichts, was Knoepfe haette.
+        await query.answer()
+        return
     daten = query.data or ""
     art, _, wert = daten.partition(":")
 
@@ -1487,18 +1538,26 @@ def main():
 
     health_server_starten()
 
-    app = ApplicationBuilder().token(token).build()
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("erneut", erneut))
-    app.add_handler(CommandHandler("abbrechen", abbrechen))
-    app.add_handler(CommandHandler("hilfe", hilfe))
-    app.add_handler(CommandHandler("typen", typen))
-    app.add_handler(CommandHandler("dual", dual))
-    app.add_handler(CommandHandler("stats", stats))
-    app.add_handler(CommandHandler("sprache", sprache_befehl))
-    app.add_handler(CommandHandler("vergessen", vergessen))
-    app.add_handler(CommandHandler("heute", heute))
+    app = ApplicationBuilder().token(token).post_init(befehle_setzen).build()
+    privat = filters.ChatType.PRIVATE
+    app.add_handler(CommandHandler("start", start, filters=privat))
+    app.add_handler(CommandHandler("erneut", erneut, filters=privat))
+    app.add_handler(CommandHandler("abbrechen", abbrechen, filters=privat))
+    app.add_handler(CommandHandler("hilfe", hilfe, filters=privat))
+    app.add_handler(CommandHandler("typen", typen, filters=privat))
+    app.add_handler(CommandHandler("dual", dual, filters=privat))
+    app.add_handler(CommandHandler("stats", stats, filters=privat))
+    app.add_handler(CommandHandler("sprache", sprache_befehl, filters=privat))
+    app.add_handler(CommandHandler("vergessen", vergessen, filters=privat))
+    app.add_handler(CommandHandler("heute", heute, filters=privat))
     app.add_handler(CallbackQueryHandler(callback))
+    # Alles, was kein bekannter Befehl ist, bekommt eine Antwort statt Stille.
+    app.add_handler(MessageHandler(privat & filters.TEXT & ~filters.COMMAND, freitext))
+    app.add_handler(MessageHandler(privat & ~filters.COMMAND & ~filters.TEXT, freitext))
+    app.add_handler(MessageHandler(privat & filters.COMMAND, freitext))
+    # Im Gruppenchat einmal der Hinweis, danach nichts mehr.
+    app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.StatusUpdate.ALL,
+                                   gruppen_hinweis))
 
     meldung("Bot laeuft. Beenden mit Strg+C.")
     try:

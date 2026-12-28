@@ -2398,3 +2398,64 @@ def fragen_wort(sprache, anzahl):
     if sprache == "en":
         return "questions"
     return "Fragen"
+
+# ---------------------------------------------------------------------------
+# Antworten auf Freitext, Gruppen und das Befehlsmenue in Telegram
+# ---------------------------------------------------------------------------
+TEXTE["de"]["ui"]["freitext"] = ("Ich verstehe nur Befehle. /start beginnt den Test, "
+                                 "/hilfe zeigt alle Befehle.")
+TEXTE["ru"]["ui"]["freitext"] = ("Я понимаю только команды. /start начинает тест, "
+                                 "/hilfe показывает все команды.")
+TEXTE["uk"]["ui"]["freitext"] = ("Я розумію лише команди. /start починає тест, "
+                                 "/hilfe показує всі команди.")
+TEXTE["en"]["ui"]["freitext"] = ("I only understand commands. /start begins the test, "
+                                 "/hilfe shows all commands.")
+
+TEXTE["de"]["ui"]["nur_privat"] = ("Schreib mir bitte privat, im Gruppenchat geht der Test "
+                                   "unter: t.me/SozionikBot")
+TEXTE["ru"]["ui"]["nur_privat"] = ("Напиши мне в личку, в групповом чате тест теряется: "
+                                   "t.me/SozionikBot")
+TEXTE["uk"]["ui"]["nur_privat"] = ("Напиши мені в особисті, у груповому чаті тест губиться: "
+                                   "t.me/SozionikBot")
+TEXTE["en"]["ui"]["nur_privat"] = ("Please write to me privately, the test gets lost in a "
+                                   "group chat: t.me/SozionikBot")
+
+TEXTE["start_kontext"] = (
+    "Der Sozionik-Test: 24 Fragen, rund fünf Minuten, am Ende dein Typ mit Tier.\n"
+    "Тест по соционике: 24 вопроса, около пяти минут, в конце твой тип с животным.\n"
+    "Тест із соціоніки: 24 питання, близько п'яти хвилин, наприкінці твій тип із твариною.\n"
+    "The Sozionik test: 24 questions, about five minutes, your type with an animal at the end."
+)
+
+TEXTE["de"]["ui"]["bitte_start"] = ("Der Test ist nicht mehr aktiv (oder der Bot wurde neu "
+                                    "gestartet). /start beginnt einen neuen Durchlauf.")
+TEXTE["ru"]["ui"]["bitte_start"] = ("Тест больше не активен (или бот был перезапущен). "
+                                    "/start начнёт новый проход.")
+TEXTE["uk"]["ui"]["bitte_start"] = ("Тест більше не активний (або бота перезапустили). "
+                                    "/start почне новий прохід.")
+TEXTE["en"]["ui"]["bitte_start"] = ("The test is no longer active (or the bot was "
+                                    "restarted). /start begins a new run.")
+
+BEFEHLE = {
+    "de": [("start", "Test beginnen"), ("erneut", "von vorne anfangen"),
+           ("typen", "alle 16 Typen"), ("dual", "Vergleich mit einem anderen Typ"),
+           ("heute", "Tageskarte"), ("sprache", "Sprache wechseln"),
+           ("vergessen", "gemerkten Typ löschen"), ("hilfe", "alle Befehle")],
+    "ru": [("start", "начать тест"), ("erneut", "начать заново"),
+           ("typen", "все 16 типов"), ("dual", "сравнение с другим типом"),
+           ("heute", "карточка дня"), ("sprache", "сменить язык"),
+           ("vergessen", "удалить сохранённый тип"), ("hilfe", "все команды")],
+    "uk": [("start", "почати тест"), ("erneut", "почати заново"),
+           ("typen", "усі 16 типів"), ("dual", "порівняння з іншим типом"),
+           ("heute", "картка дня"), ("sprache", "змінити мову"),
+           ("vergessen", "видалити збережений тип"), ("hilfe", "усі команди")],
+    "en": [("start", "start the test"), ("erneut", "start over"),
+           ("typen", "all 16 types"), ("dual", "compare with another type"),
+           ("heute", "card of the day"), ("sprache", "change language"),
+           ("vergessen", "delete the saved type"), ("hilfe", "all commands")],
+}
+
+
+def befehle_liste(sprache):
+    """(Befehl, Kurztext) fuer das Telegram-Befehlsmenue."""
+    return BEFEHLE.get(sprache, BEFEHLE["de"])
