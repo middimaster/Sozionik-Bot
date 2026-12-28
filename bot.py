@@ -49,6 +49,7 @@ def begruessung(sprache, pro_achse=None):
         sprache,
         "begruessung",
         anzahl=anzahl,
+        wort=texte.fragen_wort(sprache, anzahl),
         pool=sozionik.question_count(),
         dauer=max(5, int(round(anzahl / 24.0 * 5))),
     )
@@ -675,6 +676,16 @@ def baue_tageskarte(code, sprache="de"):
     return puffer.getvalue()
 
 
+_COVER_CACHE = {}
+
+
+def cover_bild(sprache="de"):
+    """Das Titelbild je Sprache nur einmal bauen und dann wiederverwenden."""
+    if sprache not in _COVER_CACHE:
+        _COVER_CACHE[sprache] = baue_cover(sprache)
+    return _COVER_CACHE[sprache]
+
+
 def baue_cover(sprache="de"):
     """Titelbild fuer den ersten Start: Wortmarke, Versprechen, alle 16 Tiere."""
     karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
@@ -830,9 +841,19 @@ async def test_starten(update, context):
     pro_achse = context.user_data.get("pro_achse") or sozionik.PRO_ACHSE
     context.user_data["answers"] = {}
     context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
-    await context.bot.send_message(
-        chat_id=update.effective_chat.id, text=begruessung(sprache, pro_achse)
-    )
+    # Titelbild und der ganze Erklaertext in einer Nachricht, damit am Anfang
+    # alles steht: was das ist, wie lange es dauert und was danach kommt.
+    try:
+        await context.bot.send_photo(
+            chat_id=update.effective_chat.id,
+            photo=io.BytesIO(cover_bild(sprache)),
+            caption=begruessung(sprache, pro_achse),
+        )
+    except Exception as fehler:
+        log.warning("Titelbild nicht gesendet: %s", fehler)
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id, text=begruessung(sprache, pro_achse)
+        )
     await frage_schicken(update, context, 0)
 
 
@@ -913,16 +934,6 @@ async def sprache_gewaehlt(update, context, sprache):
     except Exception:
         # Zweimal auf denselben Knopf getippt: Text ist schon da, nicht schlimm.
         pass
-    if not context.user_data.get("cover_gesendet"):
-        context.user_data["cover_gesendet"] = True
-        try:
-            await context.bot.send_photo(
-                chat_id=update.effective_chat.id,
-                photo=io.BytesIO(baue_cover(sprache)),
-                caption=texte.ui(sprache, "cover_caption"),
-            )
-        except Exception as fehler:
-            log.warning("Titelbild nicht gesendet: %s", fehler)
     await laenge_fragen(update, context)
 
 
@@ -1173,6 +1184,14 @@ async def ergebnis(update, context):
     # Eigener Typ, damit /dual ihn kennt. Mit /vergessen wieder weg.
     await asyncio.to_thread(typ_speichern, update.effective_user.id, code)
 
+    # Damit nach dem Test wieder da steht, was der Bot noch kann.
+    try:
+        await context.bot.send_message(
+            chat_id=chat, text=texte.ui(sprache, "befehle_kurz"), parse_mode="HTML"
+        )
+    except Exception as fehler:
+        log.warning("Befehlsliste nicht gesendet: %s", fehler)
+
     await einladung_auswerten(update, context, code)
 
 
@@ -1249,21 +1268,39 @@ async def feedback(update, context, wert, code):
     await asyncio.to_thread(feedback_schreiben, code, wert == "1")
 
 
+async def text_statt_bild(update, context, text, tastatur):
+    """Text an die Stelle schicken, an der gerade ein Bild steht.
+
+    Aus einer Bildnachricht laesst sich kein Text machen (Telegram erlaubt das
+    nicht). Dann wird die Karte geloescht und der Text neu geschickt, damit
+    "Alle Typen" auch aus der Galerie heraus funktioniert.
+    """
+    query = update.callback_query
+    try:
+        await query.edit_message_text(text, parse_mode="HTML", reply_markup=tastatur)
+        return
+    except Exception as fehler:
+        log.info("Kein Textwechsel moeglich: %s", fehler)
+    try:
+        await query.message.delete()
+    except Exception as fehler:
+        log.info("Karte nicht geloescht: %s", fehler)
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id, text=text, parse_mode="HTML", reply_markup=tastatur
+    )
+
+
 async def typ_zeigen(update, context, code):
     query = update.callback_query
     sprache = sprache_von(context)
     await query.answer()
     if code == "alle":
-        await query.edit_message_text(
-            texte.typen_uebersicht(sprache),
-            parse_mode="HTML",
-            reply_markup=typen_tastatur("t"),
-        )
+        await text_statt_bild(update, context, texte.typen_uebersicht(sprache),
+                              typen_tastatur("t"))
         return
-    await query.edit_message_text(
-        texte.build_type_text(code, sprache),
-        parse_mode="HTML",
-        reply_markup=InlineKeyboardMarkup([[
+    await text_statt_bild(
+        update, context, texte.build_type_text(code, sprache),
+        InlineKeyboardMarkup([[
             InlineKeyboardButton(texte.ui(sprache, "karte_kurz"), callback_data="k:%s" % code),
             InlineKeyboardButton(texte.ui(sprache, "zurueck"), callback_data="t:alle"),
         ]]),

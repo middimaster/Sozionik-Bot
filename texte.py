@@ -32,7 +32,7 @@ TEXTE = {
         "ui": {
             "begruessung": (
                 "Hallo! Hier ist der Sozionik-Test.\n\n"
-                "{anzahl} Fragen, jede mit fünf Antworten. Dauert etwa {dauer} Minuten.\n"
+                "{anzahl} {wort}, jede mit fünf Antworten. Dauert etwa {dauer} Minuten.\n"
                 "Bei jedem Durchlauf kommen andere Fragen aus einem Pool von {pool}.\n\n"
                 "Am Ende bekommst du deinen Typ mit Tier, Quadra, Stärken und Schwächen, "
                 "dazu Dual und Konflikt.\n\n"
@@ -186,7 +186,7 @@ TEXTE["ru"] = {
     "ui": {
         "begruessung": (
             "Привет! Это тест по соционике.\n\n"
-            "{anzahl} вопросов, у каждого пять ответов. Займёт около {dauer} минут.\n"
+            "{anzahl} {wort}, у каждого пять ответов. Займёт около {dauer} минут.\n"
             "Каждый раз вопросы другие, из набора в {pool}.\n\n"
             "В конце — твой тип с животным, квадра, сильные и слабые стороны, "
             "а также дуал и конфликт.\n\n"
@@ -358,9 +358,9 @@ TEXTE["ru"] = {
         "ILI": ("Критик", "Лис", "Стратег, рано видит развитие, обходит опасности", "Уходит в себя, сарказм, недоверчивый"),
         "LIE": ("Предприниматель", "Орёл", "Видит главное, энергичный, пробивной", "Нетерпеливый, властный"),
         "ESI": ("Хранитель", "Собака", "Верность, лояльность, ясные ценности", "Суровый, жёсткий в суждениях"),
-        "LSE": ("Управляющий", "Олень", "Трудолюбивый, организованный, дисциплинированный", "Жёсткий, перегружен работой"),
-        "EII": ("Гуманист", "Обезьяна", "Чуткий, нравственный, оберегает", "Наивный, избегает конфликтов"),
-        "IEE": ("Советчик", "Муравей", "Любознательный, игривый, общительный", "Непостоянный, без обязательств"),
+        "LSE": ("Управляющий", "Муравей", "Трудолюбивый, организованный, дисциплинированный", "Жёсткий, перегружен работой"),
+        "EII": ("Гуманист", "Олень", "Чуткий, нравственный, оберегает", "Наивный, избегает конфликтов"),
+        "IEE": ("Советчик", "Обезьяна", "Любознательный, игривый, общительный", "Непостоянный, без обязательств"),
         "SLI": ("Мастер", "Медведь", "Сильный, надёжный, основательный", "Молчаливый, резкий"),
     },
 }
@@ -369,7 +369,7 @@ TEXTE["uk"] = {
     "ui": {
         "begruessung": (
             "Привіт! Це тест із соціоніки.\n\n"
-            "{anzahl} питань, у кожного п'ять відповідей. Займе близько {dauer} хвилин.\n"
+            "{anzahl} {wort}, у кожного п'ять відповідей. Займе близько {dauer} хвилин.\n"
             "Щоразу питання інші, з набору на {pool}.\n\n"
             "Наприкінці — твій тип із твариною, квадра, сильні та слабкі сторони, "
             "а також дуал і конфлікт.\n\n"
@@ -541,9 +541,9 @@ TEXTE["uk"] = {
         "ILI": ("Критик", "Лис", "Стратег, рано бачить розвиток, обходить небезпеки", "Замикається в собі, сарказм, недовірливий"),
         "LIE": ("Підприємець", "Орел", "Бачить головне, енергійний, пробивний", "Нетерплячий, владний"),
         "ESI": ("Охоронець", "Собака", "Вірність, лояльність, ясні цінності", "Суворий, жорсткий у судженнях"),
-        "LSE": ("Управитель", "Олень", "Працьовитий, організований, дисциплінований", "Жорсткий, перевантажений роботою"),
-        "EII": ("Гуманіст", "Мавпа", "Чуйний, моральний, оберігає", "Наївний, уникає конфліктів"),
-        "IEE": ("Порадник", "Мураха", "Допитливий, грайливий, товариський", "Непостійний, без зобов'язань"),
+        "LSE": ("Управитель", "Мураха", "Працьовитий, організований, дисциплінований", "Жорсткий, перевантажений роботою"),
+        "EII": ("Гуманіст", "Олень", "Чуйний, моральний, оберігає", "Наївний, уникає конфліктів"),
+        "IEE": ("Порадник", "Мавпа", "Допитливий, грайливий, товариський", "Непостійний, без зобов'язань"),
         "SLI": ("Майстер", "Ведмідь", "Сильний, надійний, ґрунтовний", "Мовчазний, різкий"),
     },
 }
@@ -552,7 +552,7 @@ TEXTE["en"] = {
     "ui": {
         "begruessung": (
             "Hello! This is the Sozionik test.\n\n"
-            "{anzahl} questions, five answers each. Takes about {dauer} minutes.\n"
+            "{anzahl} {wort}, five answers each. Takes about {dauer} minutes.\n"
             "Every run draws different questions from a pool of {pool}.\n\n"
             "At the end you get your type with animal, quadra, strengths and weaknesses, "
             "plus dual and conflict.\n\n"
@@ -725,9 +725,9 @@ TEXTE["en"] = {
         "ILI": ("Critic", "Fox", "Strategic, sees developments early, avoids danger", "Withdrawn, sarcastic, distrustful"),
         "LIE": ("Entrepreneur", "Eagle", "Visionary, energetic, assertive", "Impatient, domineering"),
         "ESI": ("Guardian", "Dog", "Loyal, faithful, clear values", "Strict, rigid in judgment"),
-        "LSE": ("Administrator", "Deer", "Hard-working, organised, disciplined", "Rigid, overworked"),
-        "EII": ("Humanist", "Monkey", "Empathetic, moral, protective", "Naive, avoids conflict"),
-        "IEE": ("Adviser", "Ant", "Curious, playful, sociable", "Erratic, non-committal"),
+        "LSE": ("Administrator", "Ant", "Hard-working, organised, disciplined", "Rigid, overworked"),
+        "EII": ("Humanist", "Deer", "Empathetic, moral, protective", "Naive, avoids conflict"),
+        "IEE": ("Adviser", "Monkey", "Curious, playful, sociable", "Erratic, non-committal"),
         "SLI": ("Master", "Bear", "Strong, reliable, grounded", "Taciturn, blunt"),
     },
 }
@@ -2383,3 +2383,18 @@ TEXTE["de"]["ui"]["galerie_mehr"] = "Mehr zu diesem Typ"
 TEXTE["ru"]["ui"]["galerie_mehr"] = "Подробнее о типе"
 TEXTE["uk"]["ui"]["galerie_mehr"] = "Детальніше про тип"
 TEXTE["en"]["ui"]["galerie_mehr"] = "More about this type"
+TEXTE["de"]["ui"]["befehle_kurz"] = "<b>Befehle</b> · /typen alle 16 · /dual Vergleich · /heute Tageskarte · /erneut nochmal · /hilfe Übersicht"
+TEXTE["ru"]["ui"]["befehle_kurz"] = "<b>Команды</b> · /typen все 16 · /dual сравнение · /heute карта дня · /erneut ещё раз · /hilfe обзор"
+TEXTE["uk"]["ui"]["befehle_kurz"] = "<b>Команди</b> · /typen усі 16 · /dual порівняння · /heute карта дня · /erneut ще раз · /hilfe огляд"
+TEXTE["en"]["ui"]["befehle_kurz"] = "<b>Commands</b> · /typen all 16 · /dual comparison · /heute card of the day · /erneut again · /hilfe overview"
+
+
+def fragen_wort(sprache, anzahl):
+    """Das Wort "Fragen" in der richtigen Zahlform (24 = двадцать четыре)."""
+    if sprache == "ru":
+        return "вопроса" if anzahl % 10 == 4 and anzahl % 100 != 14 else "вопросов"
+    if sprache == "uk":
+        return "питання" if 2 <= anzahl % 10 <= 4 and not 12 <= anzahl % 100 <= 14 else "питань"
+    if sprache == "en":
+        return "questions"
+    return "Fragen"
