@@ -2459,3 +2459,11 @@ BEFEHLE = {
 def befehle_liste(sprache):
     """(Befehl, Kurztext) fuer das Telegram-Befehlsmenue."""
     return BEFEHLE.get(sprache, BEFEHLE["de"])
+TEXTE["de"]["ui"]["laenge_mini"] = "Ganz kurz · 12 Fragen"
+TEXTE["de"]["ui"]["zurueck_frage"] = "◀ Eine Frage zurück"
+TEXTE["ru"]["ui"]["laenge_mini"] = "Совсем коротко · 12 вопросов"
+TEXTE["ru"]["ui"]["zurueck_frage"] = "◀ Назад на вопрос"
+TEXTE["uk"]["ui"]["laenge_mini"] = "Дуже коротко · 12 питань"
+TEXTE["uk"]["ui"]["zurueck_frage"] = "◀ Назад до питання"
+TEXTE["en"]["ui"]["laenge_mini"] = "Very short · 12 questions"
+TEXTE["en"]["ui"]["zurueck_frage"] = "◀ One question back"

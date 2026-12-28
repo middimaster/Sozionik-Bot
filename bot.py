@@ -19,6 +19,7 @@ import re
 import secrets
 import sys
 import threading
+import time
 import traceback
 import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -31,7 +32,7 @@ from telegram import (
     InlineKeyboardMarkup,
     Update,
 )
-from telegram.error import InvalidToken
+from telegram.error import BadRequest, Conflict, InvalidToken, NetworkError, RetryAfter, TimedOut
 from telegram.ext import (
     ApplicationBuilder,
     CallbackQueryHandler,
@@ -59,7 +60,7 @@ def begruessung(sprache, pro_achse=None):
         anzahl=anzahl,
         wort=texte.fragen_wort(sprache, anzahl),
         pool=sozionik.question_count(),
-        dauer=max(5, int(round(anzahl / 24.0 * 5))),
+        dauer=max(3, int(round(anzahl / 24.0 * 5))),
     )
 
 
@@ -256,7 +257,7 @@ def profil_lesen(user_id):
         ergebnis["sprache"] = daten["sprache"]
     try:
         laenge = int(daten.get("laenge", ""))
-        if laenge in (6, 12):
+        if laenge in (3, 6, 12):
             ergebnis["pro_achse"] = laenge
     except (TypeError, ValueError):
         pass
@@ -387,12 +388,13 @@ QUADRA_FARBEN = {
     "Alpha": (34, 110, 72),   # gruen
     "Beta": (150, 52, 45),    # rot
     "Gamma": (38, 78, 140),   # blau
-    "Delta": (168, 124, 32),  # gold
+    "Delta": (140, 100, 20),  # gold, dunkler fuer besseren Kontrast
 }
 INK = (27, 27, 25)
 TEAL = (15, 61, 58)
-GRAU = (120, 117, 108)
-LINIE = (210, 203, 188)
+GRAU = (100, 97, 90)
+LINIE = (210, 203, 188)      # Haarlinien, duenn
+TRACK = (180, 173, 157)      # Spur der Achsen-Balken, sichtbar aber ruhig
 
 
 
@@ -470,11 +472,13 @@ def baue_karte(code, sprache="de"):
         y += 42
 
     zeichner.line([(KARTE_RAND, 1226), (KARTE_BREITE - KARTE_RAND, 1226)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 1250), texte.ui(sprache, "karte_disclaimer_1"),
-                  font=assets.schrift(28), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1244), texte.ui(sprache, "karte_disclaimer_1"),
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_1"),
+                                        32, innen), fill=GRAU)
     zeichner.text((KARTE_RAND, 1288), texte.ui(sprache, "karte_disclaimer_2"),
-                  font=assets.schrift(28), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot", font=assets.schrift(28, fett=True), fill=TEAL)
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_2"),
+                                        32, innen), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot", font=assets.schrift(30, fett=True), fill=TEAL)
 
     puffer = io.BytesIO()
     karte.save(puffer, "JPEG", quality=90, optimize=True)
@@ -501,18 +505,19 @@ def achsen_balken(zeichner, y, erster, zweiter, mittel, wort, farbe, innen):
     spur_anfang, spur_ende = KARTE_RAND + 110, KARTE_RAND + 640
     zeichner.text((links, y - 12), "%s/%s" % (erster, zweiter),
                   font=assets.schrift(30, fett=True), fill=INK)
-    zeichner.rounded_rectangle([spur_anfang, y, spur_ende, y + 16], radius=8, fill=LINIE)
+    zeichner.rounded_rectangle([spur_anfang, y, spur_ende, y + 16], radius=8, fill=TRACK)
     mitte = (spur_anfang + spur_ende) / 2.0
     anteil = max(-1.0, min(1.0, -mittel / 2.0))
     ende = mitte + anteil * (spur_ende - spur_anfang) / 2.0
     x0, x1 = sorted((mitte, ende))
     if x1 - x0 > 6:
-        zeichner.rounded_rectangle([x0, y, x1, y + 16], radius=8, fill=farbe)
+        # Fuellung etwas hoeher als die Spur, damit sie sich abhebt.
+        zeichner.rounded_rectangle([x0, y - 3, x1, y + 19], radius=10, fill=farbe)
     else:
         # Ausgeglichen: ein Punkt in der Mitte statt einer leeren Spur.
-        zeichner.ellipse([mitte - 9, y - 1, mitte + 9, y + 17], fill=farbe)
-    zeichner.text((spur_ende + 30, y - 10), wort,
-                  font=passende_schrift(zeichner, wort, 26, KARTE_BREITE - KARTE_RAND - spur_ende - 30),
+        zeichner.ellipse([mitte - 11, y - 4, mitte + 11, y + 20], fill=farbe)
+    zeichner.text((spur_ende + 30, y - 11), wort,
+                  font=passende_schrift(zeichner, wort, 30, KARTE_BREITE - KARTE_RAND - spur_ende - 30),
                   fill=GRAU)
 
 
@@ -555,10 +560,12 @@ def baue_ergebnis_karte(code, detail, sprache="de"):
         y += 78
 
     zeichner.line([(KARTE_RAND, 1258), (KARTE_BREITE - KARTE_RAND, 1258)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 1276), texte.ui(sprache, "karte_disclaimer_1"),
-                  font=assets.schrift(26), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1308), texte.ui(sprache, "karte_disclaimer_2"),
-                  font=assets.schrift(26), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1264), texte.ui(sprache, "karte_disclaimer_1"),
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_1"),
+                                        32, innen), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1306), texte.ui(sprache, "karte_disclaimer_2"),
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_2"),
+                                        32, innen), fill=GRAU)
     zeichner.text((KARTE_RAND, 1366), "t.me/SozionikBot",
                   font=assets.schrift(28, fett=True), fill=TEAL)
 
@@ -624,12 +631,14 @@ def baue_dual_karte(a, b, sprache="de"):
         y += 42
 
     zeichner.line([(KARTE_RAND, 1226), (KARTE_BREITE - KARTE_RAND, 1226)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 1250), texte.ui(sprache, "karte_disclaimer_1"),
-                  font=assets.schrift(28), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1244), texte.ui(sprache, "karte_disclaimer_1"),
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_1"),
+                                        32, innen), fill=GRAU)
     zeichner.text((KARTE_RAND, 1288), texte.ui(sprache, "karte_disclaimer_2"),
-                  font=assets.schrift(28), fill=GRAU)
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_2"),
+                                        32, innen), fill=GRAU)
     zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot",
-                  font=assets.schrift(28, fett=True), fill=TEAL)
+                  font=assets.schrift(30, fett=True), fill=TEAL)
 
     puffer = io.BytesIO()
     karte.save(puffer, "JPEG", quality=90, optimize=True)
@@ -672,10 +681,12 @@ def baue_tageskarte(code, sprache="de"):
     heute = datetime.date.today().strftime("%d.%m.%Y")
     zeichner.text((KARTE_RAND, 1226), heute, font=assets.schrift(28), fill=GRAU)
 
-    zeichner.text((KARTE_RAND, 1262), texte.ui(sprache, "karte_disclaimer_1"),
-                  font=assets.schrift(26), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1296), texte.ui(sprache, "karte_disclaimer_2"),
-                  font=assets.schrift(26), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1252), texte.ui(sprache, "karte_disclaimer_1"),
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_1"),
+                                        32, innen), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1294), texte.ui(sprache, "karte_disclaimer_2"),
+                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_2"),
+                                        32, innen), fill=GRAU)
     zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot",
                   font=assets.schrift(28, fett=True), fill=TEAL)
 
@@ -747,13 +758,15 @@ def baue_cover(sprache="de"):
 
 
 def antwort_tastatur(index, sprache="de"):
-    """Vier Antworten untereinander, jede ein Knopf."""
-    return InlineKeyboardMarkup(
-        [
-            [InlineKeyboardButton(label, callback_data="a:%d:%d" % (index, position))]
-            for position, label in enumerate(texte.antworten(sprache))
-        ]
-    )
+    """Fuenf Antworten untereinander, ab der zweiten Frage mit Zurueck-Knopf."""
+    reihen = [
+        [InlineKeyboardButton(label, callback_data="a:%d:%d" % (index, position))]
+        for position, label in enumerate(texte.antworten(sprache))
+    ]
+    if index > 0:
+        reihen.append([InlineKeyboardButton(texte.ui(sprache, "zurueck_frage"),
+                                            callback_data="z:0")])
+    return InlineKeyboardMarkup(reihen)
 
 
 def galerie_tastatur(code, sprache="de"):
@@ -828,6 +841,7 @@ async def laenge_fragen(update, context):
     """Kurz (24 Fragen) oder genau (48) fragen."""
     sprache = sprache_von(context)
     tastatur = InlineKeyboardMarkup([
+        [InlineKeyboardButton(texte.ui(sprache, "laenge_mini"), callback_data="l:3")],
         [InlineKeyboardButton(texte.ui(sprache, "laenge_kurz"), callback_data="l:6")],
         [InlineKeyboardButton(texte.ui(sprache, "laenge_lang"), callback_data="l:12")],
     ])
@@ -873,7 +887,7 @@ async def laenge_gewaehlt(update, context, wert):
     except (TypeError, ValueError):
         await query.answer()
         return
-    if pro_achse not in (6, 12):
+    if pro_achse not in (3, 6, 12):
         await query.answer()
         return
     context.user_data["pro_achse"] = pro_achse
@@ -1171,6 +1185,20 @@ async def antwort(update, context):
         await frage_schicken(update, context, naechste_frage(answers))
 
 
+async def eine_zurueck(update, context):
+    """Eine Frage zurueck: die letzte Antwort verwerfen und neu zeigen."""
+    query = update.callback_query
+    sprache = sprache_von(context)
+    answers = context.user_data.get("answers")
+    if not answers:
+        await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
+        return
+    letzte = max(answers)
+    answers.pop(letzte)
+    await query.answer()
+    await frage_schicken(update, context, letzte)
+
+
 async def ergebnis(update, context):
     sprache = sprache_von(context)
     answers = context.user_data.get("answers", {})
@@ -1436,6 +1464,8 @@ async def callback(update, context):
     elif art == "n":
         await query.answer()
         await erneut(update, context)
+    elif art == "z":
+        await eine_zurueck(update, context)
     elif art == "a":
         await antwort(update, context)
     elif art == "g":
@@ -1474,6 +1504,70 @@ async def callback(update, context):
         await dual_zeigen(update, context, eigene, wert)
     else:
         await query.answer()
+
+
+FEHLER_PAUSE = {}
+
+
+def _fehler_gebremst(schluessel, sekunden=60):
+    """Denselben Fehler hoechstens einmal pro Minute ins Log schreiben."""
+    jetzt = time.time()
+    if jetzt - FEHLER_PAUSE.get(schluessel, 0) < sekunden:
+        return False
+    FEHLER_PAUSE[schluessel] = jetzt
+    return True
+
+
+def _fehler_stelle(fehler):
+    """Datei, Zeile und Funktion aus dem eigenen Code, sonst 'unbekannt'."""
+    stelle = "unbekannt"
+    tb = getattr(fehler, "__traceback__", None)
+    while tb is not None:
+        datei = tb.tb_frame.f_code.co_filename
+        if datei.endswith(("bot.py", "texte.py", "sozionik.py", "assets.py")):
+            stelle = "%s:%d in %s" % (
+                os.path.basename(datei), tb.tb_lineno, tb.tb_frame.f_code.co_name)
+        tb = tb.tb_next
+    return stelle
+
+
+async def fehler_melden(update, context):
+    """Fehler sammeln und lesbar ins Log schreiben statt als Traceback.
+
+    Verbindungsaussetzer und der Conflict beim Deploy (zwei Instanzen kurz
+    gleichzeitig) sind normal und heilen sich selbst: eine ruhige Zeile.
+    Alles andere ist ein echter Fehler im Code und bekommt Typ und Stelle.
+    """
+    fehler = getattr(context, "error", None)
+    if fehler is None:
+        return
+    art = type(fehler).__name__
+
+    if isinstance(fehler, Conflict):
+        if _fehler_gebremst("conflict"):
+            log.warning("Telegram meldet eine zweite Bot-Instanz (Conflict). Beim Deploy "
+                        "normal, der Bot pollt weiter.")
+        return
+    # Achtung: BadRequest ist in dieser Bibliothek eine Unterklasse von
+    # NetworkError, darum muss die Ablehnung vor dem Netzfehler stehen.
+    if isinstance(fehler, BadRequest):
+        if _fehler_gebremst("bad:" + str(fehler)[:40]):
+            log.warning("Telegram hat eine Anfrage abgelehnt: %s", fehler)
+        return
+    if isinstance(fehler, (NetworkError, TimedOut, RetryAfter)):
+        if _fehler_gebremst("netz"):
+            log.warning("Telegram war kurz nicht erreichbar (%s). Der Bot versucht es "
+                        "weiter.", art)
+        return
+
+    ausloeser = ""
+    if update is not None:
+        if getattr(update, "callback_query", None) is not None:
+            ausloeser = "Knopf %s" % update.callback_query.data
+        elif getattr(update, "effective_message", None) is not None:
+            ausloeser = "Nachricht %s" % (getattr(update.effective_message, "text", "") or "")[:60]
+    log.error("Fehler im Bot (%s): %s | Stelle: %s | Ausloeser: %s",
+              art, fehler, _fehler_stelle(fehler), ausloeser or "unbekannt")
 
 
 def meldung(text):
@@ -1558,6 +1652,7 @@ def main():
     # Im Gruppenchat einmal der Hinweis, danach nichts mehr.
     app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.StatusUpdate.ALL,
                                    gruppen_hinweis))
+    app.add_error_handler(fehler_melden)
 
     meldung("Bot laeuft. Beenden mit Strg+C.")
     try:
