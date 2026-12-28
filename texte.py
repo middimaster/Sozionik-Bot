@@ -9,6 +9,8 @@ Dieses Modul baut auch die Nachrichten zusammen, weil dafür Texte und Daten
 zusammenkommen.
 """
 
+import datetime
+
 import sozionik
 
 SPRACHEN = {
@@ -30,7 +32,7 @@ TEXTE = {
         "ui": {
             "begruessung": (
                 "Hallo! Hier ist der Sozionik-Test.\n\n"
-                "{anzahl} Fragen, jede mit fünf Antworten. Dauert etwa fünf Minuten.\n"
+                "{anzahl} Fragen, jede mit fünf Antworten. Dauert etwa {dauer} Minuten.\n"
                 "Bei jedem Durchlauf kommen andere Fragen aus einem Pool von {pool}.\n\n"
                 "Am Ende bekommst du deinen Typ mit Tier, Quadra, Stärken und Schwächen, "
                 "dazu Dual und Konflikt.\n\n"
@@ -45,6 +47,7 @@ TEXTE = {
                 "/typen – alle 16 Typen mit Tieren\n"
                 "/dual – Beziehung zu einem anderen Typ\n"
                 "/sprache – Sprache wechseln\n"
+                "/heute – Tageskarte mit deinem Typ\n"
                 "/vergessen – gemerkten Typ löschen\n"
                 "/stats – Zahlen (nur für den Betreiber)\n"
                 "/hilfe – diese Übersicht"
@@ -83,7 +86,8 @@ TEXTE = {
             "stats_typen": "Typen",
             "stats_leer": "Noch keine Tests abgeschlossen.",
             "stats_hinweis": (
-                "Nur Zählung: Typ und Kalenderwoche. Keine Namen, keine Antworten, keine User-IDs."
+                "Nur Zählung: Typ, Kalenderwoche und Passt/Passt nicht. Keine Namen, "
+                "keine Antworten, keine User-IDs."
             ),
             "dein_typ": "Dein Sozionik-Typ: {code} – {rolle}",
             "dein_tier": "Dein Tier: {tier}",
@@ -182,7 +186,7 @@ TEXTE["ru"] = {
     "ui": {
         "begruessung": (
             "Привет! Это тест по соционике.\n\n"
-            "{anzahl} вопросов, у каждого пять ответов. Займёт около пяти минут.\n"
+            "{anzahl} вопросов, у каждого пять ответов. Займёт около {dauer} минут.\n"
             "Каждый раз вопросы другие, из набора в {pool}.\n\n"
             "В конце — твой тип с животным, квадра, сильные и слабые стороны, "
             "а также дуал и конфликт.\n\n"
@@ -197,6 +201,7 @@ TEXTE["ru"] = {
             "/typen — все 16 типов с животными\n"
             "/dual — отношения с другим типом\n"
             "/sprache — сменить язык\n"
+            "/heute — карточка дня с твоим типом\n"
             "/vergessen — удалить сохранённый тип\n"
             "/stats — цифры (только для владельца)\n"
             "/hilfe — эта справка"
@@ -234,7 +239,7 @@ TEXTE["ru"] = {
         "stats_typen": "Типы",
         "stats_leer": "Пока нет завершённых тестов.",
         "stats_hinweis": (
-            "Только счёт: тип и календарная неделя. Ни имён, ни ответов, ни ID."
+            "Только счёт: тип, неделя и «похоже / не похоже». Ни имён, ни ответов, ни ID."
         ),
         "dein_typ": "Твой соционический тип: {code} – {rolle}",
         "dein_tier": "Твоё животное: {tier}",
@@ -364,7 +369,7 @@ TEXTE["uk"] = {
     "ui": {
         "begruessung": (
             "Привіт! Це тест із соціоніки.\n\n"
-            "{anzahl} питань, у кожного п'ять відповідей. Займе близько п'яти хвилин.\n"
+            "{anzahl} питань, у кожного п'ять відповідей. Займе близько {dauer} хвилин.\n"
             "Щоразу питання інші, з набору на {pool}.\n\n"
             "Наприкінці — твій тип із твариною, квадра, сильні та слабкі сторони, "
             "а також дуал і конфлікт.\n\n"
@@ -379,6 +384,7 @@ TEXTE["uk"] = {
             "/typen — усі 16 типів із тваринами\n"
             "/dual — стосунки з іншим типом\n"
             "/sprache — змінити мову\n"
+            "/heute — картка дня з твоїм типом\n"
             "/vergessen — видалити збережений тип\n"
             "/stats — цифри (лише для власника)\n"
             "/hilfe — ця довідка"
@@ -416,7 +422,7 @@ TEXTE["uk"] = {
         "stats_typen": "Типи",
         "stats_leer": "Поки немає завершених тестів.",
         "stats_hinweis": (
-            "Лише підрахунок: тип і календарний тиждень. Ні імен, ні відповідей, ні ID."
+            "Лише підрахунок: тип, тиждень і «схоже / не схоже». Ні імен, ні відповідей, ні ID."
         ),
         "dein_typ": "Твій соціонічний тип: {code} – {rolle}",
         "dein_tier": "Твоя тварина: {tier}",
@@ -546,7 +552,7 @@ TEXTE["en"] = {
     "ui": {
         "begruessung": (
             "Hello! This is the Sozionik test.\n\n"
-            "{anzahl} questions, five answers each. Takes about five minutes.\n"
+            "{anzahl} questions, five answers each. Takes about {dauer} minutes.\n"
             "Every run draws different questions from a pool of {pool}.\n\n"
             "At the end you get your type with animal, quadra, strengths and weaknesses, "
             "plus dual and conflict.\n\n"
@@ -561,6 +567,7 @@ TEXTE["en"] = {
             "/typen – all 16 types with animals\n"
             "/dual – relationship with another type\n"
             "/sprache – change language\n"
+            "/heute – card of the day for your type\n"
             "/vergessen – delete the saved type\n"
             "/stats – numbers (owner only)\n"
             "/hilfe – this overview"
@@ -598,7 +605,7 @@ TEXTE["en"] = {
         "stats_typen": "Types",
         "stats_leer": "No completed tests yet.",
         "stats_hinweis": (
-            "Counting only: type and calendar week. No names, no answers, no user IDs."
+            "Counting only: type, week and fits/doesn't fit. No names, no answers, no user IDs."
         ),
         "dein_typ": "Your socionics type: {code} – {rolle}",
         "dein_tier": "Your animal: {tier}",
@@ -1056,7 +1063,14 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
         "",
     ]
 
-    zeilen += promi_block(sprache, code) + [""]
+    neutral = detail.get("neutral", 0)
+    gesamt = detail.get("anzahl") or anzahl or 0
+    ausgeglichen = all(abs(detail[achse]["mittel"]) < 0.05
+                       for achse, _, _ in sozionik.AXES)
+    unsicher = bool(gesamt) and (neutral * 2 >= gesamt or ausgeglichen)
+
+    if not unsicher:
+        zeilen += promi_block(sprache, code) + [""]
 
     zeilen.append("<b>%s</b>" % ui(sprache, "achsen"))
     for achse, erster, zweiter in sozionik.AXES:
@@ -1066,8 +1080,13 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
             _staerke_wort(sprache, mittel, erster, zweiter),
         ))
 
-    zeilen.append(ui(sprache, "nachbarn",
-                     liste=", ".join(sozionik.nachbarn(code))))
+    if unsicher:
+        zeilen.append(ui(sprache, "wenig_info"))
+    elif ausgeglichen:
+        zeilen.append(ui(sprache, "alle_ausgeglichen"))
+    else:
+        zeilen.append(ui(sprache, "nachbarn",
+                         liste=", ".join(sozionik.nachbarn(code))))
 
     if anzahl:
         zeilen += ["", ui(sprache, "grundlage", anzahl=anzahl,
@@ -1171,6 +1190,7 @@ def build_type_text(code, sprache="de"):
         "<b>%s</b>" % ui(sprache, "promis_titel"),
         ", ".join(name for name, _ in (TEXTE[sprache]["promis"].get(code) or [])),
         "",
+    ] + _portraet_zeilen(sprache, code) + [
         "<i>%s</i>" % disclaimer(sprache),
     ])
 
@@ -1823,3 +1843,513 @@ TEXTE["de"]["ui"]["laenge_gewaehlt"] = "Alles klar, {anzahl} Fragen."
 TEXTE["ru"]["ui"]["laenge_gewaehlt"] = "Хорошо, {anzahl} вопросов."
 TEXTE["uk"]["ui"]["laenge_gewaehlt"] = "Гаразд, {anzahl} питань."
 TEXTE["en"]["ui"]["laenge_gewaehlt"] = "Alright, {anzahl} questions."
+
+# Hinweise, wenn das Ergebnis duenn ist
+TEXTE["de"]["ui"]["wenig_info"] = "Viele Antworten waren \"Weiß nicht\". Nimm das als Hinweis, nicht als Festlegung."
+TEXTE["de"]["ui"]["alle_ausgeglichen"] = "Alle vier Achsen sind ausgeglichen. Ein Grenzfall, kein klares Bild."
+TEXTE["ru"]["ui"]["wenig_info"] = "Много ответов \"Не знаю\". Это скорее намёк, чем вывод."
+TEXTE["ru"]["ui"]["alle_ausgeglichen"] = "Все четыре оси уравновешены. Это пограничный случай, не ясная картина."
+TEXTE["uk"]["ui"]["wenig_info"] = "Багато відповідей \"Не знаю\". Це радше натяк, ніж висновок."
+TEXTE["uk"]["ui"]["alle_ausgeglichen"] = "Усі чотири осі врівноважені. Це межовий випадок, не ясна картина."
+TEXTE["en"]["ui"]["wenig_info"] = "Many answers were \"Not sure\". Take it as a hint, not a verdict."
+TEXTE["en"]["ui"]["alle_ausgeglichen"] = "All four axes are balanced. A borderline case, not a clear picture."
+
+# Rueckmeldung zum Ergebnis
+TEXTE["de"]["ui"]["feedback_ja"] = "Passt"
+TEXTE["de"]["ui"]["feedback_nein"] = "Passt nicht"
+TEXTE["de"]["ui"]["feedback_danke"] = "Danke, notiert."
+TEXTE["de"]["ui"]["feedback_schon"] = "Schon notiert."
+TEXTE["de"]["ui"]["stats_feedback"] = "Rückmeldungen"
+TEXTE["de"]["ui"]["stats_feedback_hinweis"] = "am häufigsten \"passt nicht\""
+TEXTE["ru"]["ui"]["feedback_ja"] = "Похоже"
+TEXTE["ru"]["ui"]["feedback_nein"] = "Не похоже"
+TEXTE["ru"]["ui"]["feedback_danke"] = "Спасибо, записал."
+TEXTE["ru"]["ui"]["feedback_schon"] = "Уже записано."
+TEXTE["ru"]["ui"]["stats_feedback"] = "Отзывы"
+TEXTE["ru"]["ui"]["stats_feedback_hinweis"] = "чаще всего \"не похоже\""
+TEXTE["uk"]["ui"]["feedback_ja"] = "Схоже"
+TEXTE["uk"]["ui"]["feedback_nein"] = "Не схоже"
+TEXTE["uk"]["ui"]["feedback_danke"] = "Дякую, записав."
+TEXTE["uk"]["ui"]["feedback_schon"] = "Уже записано."
+TEXTE["uk"]["ui"]["stats_feedback"] = "Відгуки"
+TEXTE["uk"]["ui"]["stats_feedback_hinweis"] = "найчастіше \"не схоже\""
+TEXTE["en"]["ui"]["feedback_ja"] = "Fits"
+TEXTE["en"]["ui"]["feedback_nein"] = "Doesn't fit"
+TEXTE["en"]["ui"]["feedback_danke"] = "Thanks, noted."
+TEXTE["en"]["ui"]["feedback_schon"] = "Already noted."
+TEXTE["en"]["ui"]["stats_feedback"] = "Feedback"
+TEXTE["en"]["ui"]["stats_feedback_hinweis"] = "most often \"doesn't fit\""
+
+
+# Teilen-Challenge: Einladung und Auswertung zu zweit
+TEXTE["de"]["ui"]["einladung_knopf"] = "Freunde einladen"
+TEXTE["de"]["ui"]["einladung_text"] = "Schick das weiter:\n{link}\n\nWer über den Link kommt, bekommt am Ende gesagt, wie eure Typen zusammenpassen."
+TEXTE["de"]["ui"]["einladung_hinweis"] = "Du kommst über eine Einladung. Wenn du fertig bist, sage ich dir und der Person, die dich eingeladen hat, wie eure Typen zueinander stehen."
+TEXTE["de"]["ui"]["einladung_ergebnis"] = "Deine Einladung hat gefruchtet: {code} – {rolle} ({tier})."
+TEXTE["de"]["ui"]["einladung_paar"] = "Du bist über eine Einladung hier. Ihr zwei:"
+TEXTE["ru"]["ui"]["einladung_knopf"] = "Пригласить друзей"
+TEXTE["ru"]["ui"]["einladung_text"] = "Перешли это:\n{link}\n\nКто придёт по ссылке, узнает в конце, как соотносятся ваши типы."
+TEXTE["ru"]["ui"]["einladung_hinweis"] = "Ты пришёл по приглашению. Когда закончишь, я скажу тебе и тому, кто тебя пригласил, как соотносятся ваши типы."
+TEXTE["ru"]["ui"]["einladung_ergebnis"] = "По твоей ссылке прошли тест: {code} – {rolle} ({tier})."
+TEXTE["ru"]["ui"]["einladung_paar"] = "Ты здесь по приглашению. Вы двое:"
+TEXTE["uk"]["ui"]["einladung_knopf"] = "Запросити друзів"
+TEXTE["uk"]["ui"]["einladung_text"] = "Перешли це:\n{link}\n\nХто прийде за посиланням, дізнається наприкінці, як співвідносяться ваші типи."
+TEXTE["uk"]["ui"]["einladung_hinweis"] = "Ти прийшов за запрошенням. Коли закінчиш, я скажу тобі й тому, хто тебе запросив, як співвідносяться ваші типи."
+TEXTE["uk"]["ui"]["einladung_ergebnis"] = "За твоїм посиланням пройшли тест: {code} – {rolle} ({tier})."
+TEXTE["uk"]["ui"]["einladung_paar"] = "Ти тут за запрошенням. Ви двоє:"
+TEXTE["en"]["ui"]["einladung_knopf"] = "Invite friends"
+TEXTE["en"]["ui"]["einladung_text"] = "Forward this:\n{link}\n\nWhoever comes through the link will be told at the end how your types fit together."
+TEXTE["en"]["ui"]["einladung_hinweis"] = "You came through an invitation. When you are done, I will tell you and the person who invited you how your types fit together."
+TEXTE["en"]["ui"]["einladung_ergebnis"] = "Someone came through your link: {code} – {rolle} ({tier})."
+TEXTE["en"]["ui"]["einladung_paar"] = "You are here through an invitation. The two of you:"
+
+
+def kurz_dual(a, b, sprache="de"):
+    """Drei Zeilen Beziehung, fuer die Einladungs-Nachrichten."""
+    info = sozionik.beziehung(a, b)
+    if info["dual"]:
+        etikett, satz = ui(sprache, "relation_dual"), TEXTE[sprache]["relation"]["dual"]
+    elif info["konflikt"]:
+        etikett, satz = ui(sprache, "relation_konflikt"), TEXTE[sprache]["relation"]["konflikt"]
+    elif info["gleich"]:
+        etikett, satz = ui(sprache, "relation_gleich"), TEXTE[sprache]["relation"]["gleich"]
+    else:
+        etikett, satz = "", ui(sprache, "kein_dual")
+    kopf = "<b>%s + %s</b>" % (a, b)
+    if etikett:
+        kopf += "\n<b>%s</b>" % etikett
+    return kopf + "\n" + satz
+
+
+# Tiefen-Portraets: drei Absaetze je Typ (Denken, Stress, Mit anderen)
+TEXTE["de"]["portraet"] = {
+        "ILE": (
+            "Denkt in Möglichkeiten: sieht an jeder Ecke etwas, das man ausprobieren könnte, und springt gern von Idee zu Idee.",
+            "Routine, enge Vorgaben und Menschen, die erst alles begründet haben wollen, bevor es losgeht.",
+            "Bringt Schwung und neue Sichtweisen mit, merkt aber oft nicht, wenn andere längst müde sind.",
+        ),
+        "SEI": (
+            "Denkt in Bildern von Behaglichkeit: was sich gut anfühlt, ist meistens auch richtig.",
+            "Streit, Zeitdruck, kalte Räume und Menschen, die sich keine Pause gönnen.",
+            "Macht es anderen leicht, beruhigt, ohne viel zu reden, und hält die Stimmung warm.",
+        ),
+        "ESE": (
+            "Denkt in Stimmungen: liest die Lage im Raum, bevor jemand etwas sagt.",
+            "Kälte, Kritik vor anderen und Leerlauf ohne Menschen.",
+            "Gibt Wärme, merkt sich Vorlieben und bringt Leute zusammen, die sonst nie ins Gespräch kämen.",
+        ),
+        "LII": (
+            "Denkt in Systemen: sucht das Muster hinter dem einzelnen Fall und will es sauber haben.",
+            "Unklarheit, Halbwissen, Termine ohne Vorbereitung und Gefühlschaos ohne Worte.",
+            "Sagt, was logisch ist, und meint es nicht böse – wirkt dabei kühler, als er ist.",
+        ),
+        "EIE": (
+            "Denkt in Entwicklungen: sieht, wohin etwas läuft, und will es dahin bringen.",
+            "Gleichgültigkeit, Bürokratie und Menschen, die nicht wollen.",
+            "Reißt mit, spricht in Bildern und kann einen ganzen Raum drehen.",
+        ),
+        "LSI": (
+            "Denkt in Ordnungen: was geregelt ist, hält.",
+            "Schlampigkeit, plötzliche Änderungen und Leute, die Absprachen brechen.",
+            "Verlässlich und klar, sagt Nein, wenn es nötig ist, und bleibt dabei.",
+        ),
+        "SLE": (
+            "Denkt in Kräften: wer kann was, und wo steht man gerade.",
+            "Stillstand, lange Sitzungen und Leute, die ausweichen.",
+            "Direkt und schützend, sagt die Wahrheit ins Gesicht und steht zu den eigenen Leuten.",
+        ),
+        "IEI": (
+            "Denkt in Bildern und Ahnungen: spürt früh, worauf eine Geschichte hinausläuft.",
+            "Lärm, Druck, grobe Worte und Aufgaben ohne Sinn.",
+            "Liest die Stimmung genau, weicht Konflikten aus und öffnet sich langsam.",
+        ),
+        "SEE": (
+            "Denkt in Menschen und Wirkung: wer wichtig ist und was zieht.",
+            "Langeweile, Verbote und Leute, die sich nicht entscheiden.",
+            "Nimmt den Raum, hält Kontakt und spürt, wer einem guttut.",
+        ),
+        "ILI": (
+            "Denkt in Verläufen: sieht Jahre voraus und die Schwachstelle darin.",
+            "Hektik, Small Talk und Leute, die ihn drängen.",
+            "Still und trocken, sagt selten etwas – dann sitzt es.",
+        ),
+        "LIE": (
+            "Denkt in Zielen und Wegen: was bringt weiter, was kostet Zeit.",
+            "Bremser, Bürokratie und Leute ohne Ehrgeiz.",
+            "Zieht mit, will Ergebnisse und wird ungeduldig, wenn es hängt.",
+        ),
+        "ESI": (
+            "Denkt in Werten: wer gehört dazu, und was ist richtig.",
+            "Verrat, Ungerechtigkeit und Leute, die sich nicht festlegen.",
+            "Loyal und klar, hält Distanz, bis Vertrauen da ist.",
+        ),
+        "LSE": (
+            "Denkt in Aufgaben: was ist zu tun, und in welcher Reihenfolge.",
+            "Chaos, Unpünktlichkeit und Leute, die reden statt machen.",
+            "Verlässlich und sachlich, sorgt dafür, dass es läuft.",
+        ),
+        "EII": (
+            "Denkt in Beziehungen: was dieser Mensch braucht und was ihm schadet.",
+            "Streit, Härte, Druck und Ungerechtigkeit.",
+            "Zugewandt und geduldig, sagt die eigene Meinung erst, wenn er gefragt wird.",
+        ),
+        "IEE": (
+            "Denkt in Möglichkeiten für Menschen: was in jemandem steckt.",
+            "Routine, Zwang und Leute ohne Neugier.",
+            "Offen und schnell begeistert, bringt Leute ins Gespräch.",
+        ),
+        "SLI": (
+            "Denkt in Handgriffen: was funktioniert, und was hält.",
+            "Hektik, unnötige Worte und Leute, die nichts zu Ende bringen.",
+            "Ruhig und trocken, hilft praktisch statt groß zu reden.",
+        ),
+}
+
+TEXTE["ru"]["portraet"] = {
+        "ILE": (
+            "Думает возможностями: видит вокруг то, что можно попробовать, и легко перескакивает с идеи на идею.",
+            "Рутина, жёсткие рамки и люди, которым нужно всё обосновать до начала.",
+            "Приносит движение и новый взгляд, но часто не замечает, что другие давно устали.",
+        ),
+        "SEI": (
+            "Думает образами уюта: что хорошо ощущается, то обычно и правильно.",
+            "Ссоры, спешка, холодные помещения и люди, которые не дают себе паузы.",
+            "Облегчает жизнь другим, успокаивает без лишних слов и держит тёплую атмосферу.",
+        ),
+        "ESE": (
+            "Думает настроениями: считывает обстановку раньше, чем кто-то что-то скажет.",
+            "Холод, критика при других и пустота без людей.",
+            "Даёт тепло, помнит чьи-то вкусы и сводит людей, которые сами бы не заговорили.",
+        ),
+        "LII": (
+            "Думает системами: ищет закономерность за отдельным случаем и хочет, чтобы всё сходилось.",
+            "Неясность, полузнание, встречи без подготовки и чувства без слов.",
+            "Говорит, что логично, и не со зла – просто выглядит холоднее, чем есть.",
+        ),
+        "EIE": (
+            "Думает развитием: видит, куда всё идёт, и хочет туда привести.",
+            "Равнодушие, бюрократия и люди, которые не хотят.",
+            "Увлекает, говорит образами и может развернуть целую комнату.",
+        ),
+        "LSI": (
+            "Думает порядками: что урегулировано, то держится.",
+            "Небрежность, внезапные перемены и люди, которые нарушают договорённости.",
+            "Надёжный и ясный, говорит «нет», когда надо, и не отступает.",
+        ),
+        "SLE": (
+            "Думает силами: кто на что способен и где сейчас позиция.",
+            "Застой, длинные заседания и люди, которые уходят от ответа.",
+            "Прямой и защищающий, говорит правду в лицо и держится своих.",
+        ),
+        "IEI": (
+            "Думает образами и предчувствиями: рано чувствует, чем кончится история.",
+            "Шум, давление, грубые слова и дела без смысла.",
+            "Точно читает настроение, уходит от конфликтов и открывается медленно.",
+        ),
+        "SEE": (
+            "Думает людьми и эффектом: кто важен и что работает.",
+            "Скука, запреты и люди, которые не могут решиться.",
+            "Занимает пространство, держит контакт и чувствует, кто ему на пользу.",
+        ),
+        "ILI": (
+            "Думает ходами: видит на годы вперёд и слабое место в этом.",
+            "Суета, светские разговоры и люди, которые его торопят.",
+            "Тихий и сухой, говорит редко – но тогда точно.",
+        ),
+        "LIE": (
+            "Думает целями и путями: что двигает вперёд, что стоит времени.",
+            "Тормоза, бюрократия и люди без стремления.",
+            "Тянет за собой, хочет результата и теряет терпение, когда стоит.",
+        ),
+        "ESI": (
+            "Думает ценностями: кто свой и что правильно.",
+            "Предательство, несправедливость и люди, которые не определяются.",
+            "Верный и ясный, держит дистанцию, пока нет доверия.",
+        ),
+        "LSE": (
+            "Думает задачами: что делать и в каком порядке.",
+            "Хаос, опоздания и люди, которые говорят вместо того, чтобы делать.",
+            "Надёжный и деловой, следит, чтобы всё шло.",
+        ),
+        "EII": (
+            "Думает отношениями: что нужно этому человеку и что ему вредит.",
+            "Ссоры, жёсткость, давление и несправедливость.",
+            "Внимательный и терпеливый, своё мнение говорит, когда спросят.",
+        ),
+        "IEE": (
+            "Думает возможностями людей: что в ком-то заложено.",
+            "Рутина, принуждение и люди без любопытства.",
+            "Открытый и быстро увлекающийся, втягивает людей в разговор.",
+        ),
+        "SLI": (
+            "Думает движениями рук: что работает и что держится.",
+            "Суета, лишние слова и люди, которые ничего не доводят до конца.",
+            "Спокойный и сухой, помогает делом, а не разговорами.",
+        ),
+}
+
+TEXTE["uk"]["portraet"] = {
+        "ILE": (
+            "Думає можливостями: бачить довкола те, що можна спробувати, і легко перескакує з ідеї на ідею.",
+            "Рутина, жорсткі рамки й люди, яким треба все обґрунтувати до початку.",
+            "Приносить рух і новий погляд, але часто не помічає, що інші давно втомилися.",
+        ),
+        "SEI": (
+            "Думає образами затишку: що добре відчувається, те зазвичай і правильно.",
+            "Сварки, поспіх, холодні приміщення й люди, які не дають собі паузи.",
+            "Полегшує життя іншим, заспокоює без зайвих слів і тримає теплу атмосферу.",
+        ),
+        "ESE": (
+            "Думає настроями: зчитує обстановку раніше, ніж хтось щось скаже.",
+            "Холод, критика при інших і порожнеча без людей.",
+            "Дає тепло, пам'ятає чужі смаки й зводить людей, які самі б не заговорили.",
+        ),
+        "LII": (
+            "Думає системами: шукає закономірність за окремим випадком і хоче, щоб усе сходилося.",
+            "Неясність, півзнання, зустрічі без підготовки й почуття без слів.",
+            "Каже, що логічно, і не зі зла – просто виглядає холоднішим, ніж є.",
+        ),
+        "EIE": (
+            "Думає розвитком: бачить, куди все йде, і хоче туди привести.",
+            "Байдужість, бюрократія й люди, які не хочуть.",
+            "Захоплює, говорить образами й може розвернути цілу кімнату.",
+        ),
+        "LSI": (
+            "Думає порядками: що врегульовано, те тримається.",
+            "Недбалість, раптові зміни й люди, які порушують домовленості.",
+            "Надійний і ясний, каже «ні», коли треба, і не відступає.",
+        ),
+        "SLE": (
+            "Думає силами: хто на що здатен і де зараз позиція.",
+            "Застій, довгі засідання й люди, які ухиляються від відповіді.",
+            "Прямий і захисний, каже правду в обличчя й тримається своїх.",
+        ),
+        "IEI": (
+            "Думає образами й передчуттями: рано відчуває, чим закінчиться історія.",
+            "Шум, тиск, грубі слова й справи без сенсу.",
+            "Точно читає настрій, уникає конфліктів і відкривається повільно.",
+        ),
+        "SEE": (
+            "Думає людьми й ефектом: хто важливий і що працює.",
+            "Нудьга, заборони й люди, які не можуть наважитися.",
+            "Займає простір, тримає контакт і відчуває, хто йому на користь.",
+        ),
+        "ILI": (
+            "Думає ходами: бачить на роки вперед і слабке місце в тому.",
+            "Метушня, світські розмови й люди, які його кваплять.",
+            "Тихий і сухий, говорить рідко – але тоді влучно.",
+        ),
+        "LIE": (
+            "Думає цілями й шляхами: що рухає вперед, що коштує часу.",
+            "Гальма, бюрократія й люди без прагнення.",
+            "Тягне за собою, хоче результату й втрачає терпіння, коли стоїть.",
+        ),
+        "ESI": (
+            "Думає цінностями: хто свій і що правильно.",
+            "Зрада, несправедливість і люди, які не визначаються.",
+            "Вірний і ясний, тримає дистанцію, поки немає довіри.",
+        ),
+        "LSE": (
+            "Думає завданнями: що робити і в якому порядку.",
+            "Хаос, запізнення й люди, які говорять замість робити.",
+            "Надійний і діловий, стежить, щоб усе йшло.",
+        ),
+        "EII": (
+            "Думає стосунками: що потрібно цій людині й що їй шкодить.",
+            "Сварки, жорсткість, тиск і несправедливість.",
+            "Уважний і терплячий, свою думку каже, коли спитають.",
+        ),
+        "IEE": (
+            "Думає можливостями людей: що в комусь закладено.",
+            "Рутина, примус і люди без цікавості.",
+            "Відкритий і швидко захоплюється, втягує людей у розмову.",
+        ),
+        "SLI": (
+            "Думає рухами рук: що працює і що тримається.",
+            "Метушня, зайві слова й люди, які нічого не доводять до кінця.",
+            "Спокійний і сухий, допомагає ділом, а не розмовами.",
+        ),
+}
+
+TEXTE["en"]["portraet"] = {
+        "ILE": (
+            "Thinks in possibilities: sees something worth trying everywhere and jumps happily from idea to idea.",
+            "Routine, tight rules and people who want everything justified before anything starts.",
+            "Brings momentum and new angles, but often misses that others are long since tired.",
+        ),
+        "SEI": (
+            "Thinks in images of comfort: what feels good is usually also right.",
+            "Arguments, time pressure, cold rooms and people who never allow themselves a pause.",
+            "Makes things easy for others, calms without much talk and keeps the mood warm.",
+        ),
+        "ESE": (
+            "Thinks in moods: reads the room before anyone says a word.",
+            "Coldness, criticism in front of others and empty stretches without people.",
+            "Gives warmth, remembers what people like and brings together those who would never talk otherwise.",
+        ),
+        "LII": (
+            "Thinks in systems: looks for the pattern behind the single case and wants it clean.",
+            "Unclarity, half-knowledge, appointments without preparation and feelings without words.",
+            "Says what is logical and means no harm, though it lands cooler than intended.",
+        ),
+        "EIE": (
+            "Thinks in developments: sees where something is heading and wants to take it there.",
+            "Indifference, bureaucracy and people who do not want to.",
+            "Carries people along, speaks in images and can turn a whole room.",
+        ),
+        "LSI": (
+            "Thinks in orders: what is settled holds.",
+            "Sloppiness, sudden changes and people who break agreements.",
+            "Reliable and clear, says no when it is needed and stays with it.",
+        ),
+        "SLE": (
+            "Thinks in forces: who can do what, and where things stand right now.",
+            "Standstill, long meetings and people who dodge.",
+            "Direct and protective, says the truth to your face and stands by its own.",
+        ),
+        "IEI": (
+            "Thinks in images and hunches: senses early how a story will end.",
+            "Noise, pressure, rough words and tasks without meaning.",
+            "Reads the mood precisely, avoids conflict and opens up slowly.",
+        ),
+        "SEE": (
+            "Thinks in people and effect: who matters and what lands.",
+            "Boredom, bans and people who cannot decide.",
+            "Takes the room, keeps contact and senses who is good for them.",
+        ),
+        "ILI": (
+            "Thinks in trajectories: sees years ahead and the weak point inside them.",
+            "Hurry, small talk and people who push.",
+            "Quiet and dry, rarely says anything, and then it lands.",
+        ),
+        "LIE": (
+            "Thinks in goals and routes: what moves things forward, what costs time.",
+            "Blockers, bureaucracy and people without drive.",
+            "Pulls others along, wants results and grows impatient when things stall.",
+        ),
+        "ESI": (
+            "Thinks in values: who belongs, and what is right.",
+            "Betrayal, unfairness and people who will not commit.",
+            "Loyal and clear, keeps distance until trust is there.",
+        ),
+        "LSE": (
+            "Thinks in tasks: what needs doing, and in which order.",
+            "Chaos, lateness and people who talk instead of doing.",
+            "Reliable and matter-of-fact, makes sure things run.",
+        ),
+        "EII": (
+            "Thinks in relationships: what this person needs and what harms them.",
+            "Arguments, hardness, pressure and unfairness.",
+            "Warm and patient, offers an opinion once asked.",
+        ),
+        "IEE": (
+            "Thinks in people's possibilities: what is inside someone.",
+            "Routine, compulsion and people without curiosity.",
+            "Open and quickly enthusiastic, gets people talking.",
+        ),
+        "SLI": (
+            "Thinks in practical moves: what works and what holds.",
+            "Hurry, unnecessary words and people who finish nothing.",
+            "Calm and dry, helps with actions rather than speeches.",
+        ),
+}
+
+TEXTE["de"]["ui"]["portraet_denken"] = "Wie er denkt"
+TEXTE["de"]["ui"]["portraet_stress"] = "Was ihn stresst"
+TEXTE["de"]["ui"]["portraet_anderen"] = "Mit anderen"
+TEXTE["ru"]["ui"]["portraet_denken"] = "Как он думает"
+TEXTE["ru"]["ui"]["portraet_stress"] = "Что его напрягает"
+TEXTE["ru"]["ui"]["portraet_anderen"] = "С другими"
+TEXTE["uk"]["ui"]["portraet_denken"] = "Як він думає"
+TEXTE["uk"]["ui"]["portraet_stress"] = "Що його напружує"
+TEXTE["uk"]["ui"]["portraet_anderen"] = "З іншими"
+TEXTE["en"]["ui"]["portraet_denken"] = "How they think"
+TEXTE["en"]["ui"]["portraet_stress"] = "What stresses them"
+TEXTE["en"]["ui"]["portraet_anderen"] = "With others"
+
+
+def _portraet_zeilen(sprache, code):
+    """Die drei Absaetze des Tiefen-Portraets als HTML-Zeilen."""
+    absaetze = (TEXTE[sprache].get("portraet") or {}).get(code) or ()
+    if not absaetze:
+        return []
+    titel = ("portraet_denken", "portraet_stress", "portraet_anderen")
+    zeilen = []
+    for schluessel, text in zip(titel, absaetze):
+        zeilen += ["<b>%s</b>" % ui(sprache, schluessel), text, ""]
+    return zeilen
+
+
+# Tageskarte und gemerktes Profil
+TEXTE["de"]["impulse"] = [
+    "Heute reicht ein Schritt. Der Rest findet sich.",
+    "Frag einmal nach, statt zu vermuten.",
+    "Mach eine Sache fertig, bevor du die nächste anfängst.",
+    "Sag jemandem, was du an ihm schätzt.",
+    "Nimm dir zehn Minuten ohne Bildschirm.",
+    "Was du aufschiebst, wird kleiner, sobald du anfängst.",
+    "Hör einmal zu, ohne zu antworten.",
+    "Erlaub dir, es heute nicht allen recht zu machen.",
+]
+
+TEXTE["ru"]["impulse"] = [
+    "Сегодня достаточно одного шага. Остальное найдётся.",
+    "Спроси один раз, вместо того чтобы догадываться.",
+    "Закончи одно дело, прежде чем начинать следующее.",
+    "Скажи кому-нибудь, что ты в нём ценишь.",
+    "Возьми десять минут без экрана.",
+    "То, что откладываешь, станет меньше, если начать.",
+    "Послушай один раз, не отвечая.",
+    "Позволь себе сегодня не быть удобным для всех.",
+]
+
+TEXTE["uk"]["impulse"] = [
+    "Сьогодні достатньо одного кроку. Решта знайдеться.",
+    "Спитай один раз, замість того щоб здогадуватися.",
+    "Закінчи одну справу, перш ніж братися за наступну.",
+    "Скажи комусь, що ти в ньому цінуєш.",
+    "Візьми десять хвилин без екрана.",
+    "Те, що відкладаєш, стане меншим, якщо почати.",
+    "Послухай один раз, не відповідаючи.",
+    "Дозволь собі сьогодні не бути зручним для всіх.",
+]
+
+TEXTE["en"]["impulse"] = [
+    "One step is enough today. The rest will follow.",
+    "Ask once instead of guessing.",
+    "Finish one thing before you start the next.",
+    "Tell someone what you value about them.",
+    "Take ten minutes without a screen.",
+    "What you postpone gets smaller once you start.",
+    "Listen once without answering.",
+    "Allow yourself not to please everyone today.",
+]
+
+TEXTE["de"]["ui"]["tageskarte_titel"] = "Tageskarte"
+TEXTE["de"]["ui"]["tageskarte_heute"] = "Heute"
+TEXTE["de"]["ui"]["tageskarte_erst"] = "Erst der Test: /start, dann kenne ich deinen Typ."
+TEXTE["de"]["ui"]["tageskarte_alt"] = "Dein Typ vom letzten Mal: {code} – {rolle}. Stimmt das noch?"
+
+TEXTE["ru"]["ui"]["tageskarte_titel"] = "Карточка дня"
+TEXTE["ru"]["ui"]["tageskarte_heute"] = "Сегодня"
+TEXTE["ru"]["ui"]["tageskarte_erst"] = "Сначала тест: /start, тогда я буду знать твой тип."
+TEXTE["ru"]["ui"]["tageskarte_alt"] = "Твой прошлый тип: {code} – {rolle}. Всё ещё так?"
+
+TEXTE["uk"]["ui"]["tageskarte_titel"] = "Картка дня"
+TEXTE["uk"]["ui"]["tageskarte_heute"] = "Сьогодні"
+TEXTE["uk"]["ui"]["tageskarte_erst"] = "Спершу тест: /start, тоді я знатиму твій тип."
+TEXTE["uk"]["ui"]["tageskarte_alt"] = "Твій минулий тип: {code} – {rolle}. Усе ще так?"
+
+TEXTE["en"]["ui"]["tageskarte_titel"] = "Card of the day"
+TEXTE["en"]["ui"]["tageskarte_heute"] = "Today"
+TEXTE["en"]["ui"]["tageskarte_erst"] = "The test first: /start, then I know your type."
+TEXTE["en"]["ui"]["tageskarte_alt"] = "Your type from last time: {code} – {rolle}. Still right?"
+
+
+
+def tagesimpuls(sprache, datum=None):
+    """Ein Satz fuer heute, wechselt taeglich."""
+    datum = datum or datetime.date.today()
+    pool = (TEXTE.get(sprache) or TEXTE["de"])["impulse"]
+    return pool[datum.toordinal() % len(pool)]
+

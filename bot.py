@@ -15,6 +15,8 @@ import io
 import json
 import logging
 import os
+import re
+import secrets
 import sys
 import threading
 import traceback
@@ -42,11 +44,13 @@ SPRACHWAHL = "Sprache wählen · Выберите язык · Оберіть м�
 
 
 def begruessung(sprache, pro_achse=None):
+    anzahl = sozionik.fragen_pro_lauf(pro_achse)
     return texte.ui(
         sprache,
         "begruessung",
-        anzahl=sozionik.fragen_pro_lauf(pro_achse),
+        anzahl=anzahl,
         pool=sozionik.question_count(),
+        dauer=max(5, int(round(anzahl / 24.0 * 5))),
     )
 
 
@@ -124,6 +128,141 @@ def statistik_lesen():
         for i in range(0, len(typen) - 1, 2):
             verteilung[str(typen[i])] = int(typen[i + 1])
     return int(gesamt or 0), int(woche or 0), verteilung
+
+
+BOT_LINK = "https://t.me/SozionikBot?start="
+
+
+def einladung_anlegen(user_id, typ, sprache):
+    """Kurzen Code erzeugen, der auf diesen Nutzer und seinen Typ zeigt."""
+    if not statistik_eingerichtet():
+        return None
+    code = secrets.token_urlsafe(6).replace("=", "").replace("/", "_")[:10]
+    try:
+        upstash([["SET", "sozionik:einladung:" + code,
+                  "%s|%s|%s" % (user_id, typ, sprache), "EX", str(30 * 24 * 3600)]])
+        return code
+    except Exception as fehler:
+        log.warning("Einladung nicht gespeichert: %s", fehler)
+        return None
+
+
+def einladung_lesen(code):
+    """(user_id, typ, sprache) zu einem Einladungs-Code, oder None."""
+    if not statistik_eingerichtet() or not code:
+        return None
+    try:
+        antwort = upstash([["GET", "sozionik:einladung:" + code]])
+    except Exception as fehler:
+        log.warning("Einladung nicht gelesen: %s", fehler)
+        return None
+    wert = antwort[0] if antwort else None
+    if not wert or "|" not in str(wert):
+        return None
+    teile = str(wert).split("|")
+    if len(teile) != 3 or teile[1] not in sozionik.TYPES:
+        return None
+    return teile[0], teile[1], teile[2]
+
+
+def feedback_schreiben(code, passt):
+    """Nur zaehlen, wie oft ein Typ als passend oder nicht bewertet wurde."""
+    if not statistik_eingerichtet():
+        return False
+    feld = "sozionik:feedback:ja" if passt else "sozionik:feedback:nein"
+    try:
+        upstash([["HINCRBY", feld, code, 1]])
+        return True
+    except Exception as fehler:
+        log.warning("Feedback nicht gezaehlt: %s", fehler)
+        return False
+
+
+def feedback_lesen():
+    """{code: (ja, nein)} aus den beiden Zaehlern."""
+    if not statistik_eingerichtet():
+        return {}
+    try:
+        ja, nein = upstash([
+            ["HGETALL", "sozionik:feedback:ja"],
+            ["HGETALL", "sozionik:feedback:nein"],
+        ])
+    except Exception as fehler:
+        log.warning("Feedback nicht gelesen: %s", fehler)
+        return {}
+
+    def zu_dict(roh):
+        ergebnis = {}
+        if isinstance(roh, dict):
+            for schluessel, wert in roh.items():
+                ergebnis[str(schluessel)] = int(wert)
+        elif isinstance(roh, list):
+            for i in range(0, len(roh) - 1, 2):
+                ergebnis[str(roh[i])] = int(roh[i + 1])
+        return ergebnis
+
+    positiv = zu_dict(ja)
+    negativ = zu_dict(nein)
+    return {code: (positiv.get(code, 0), negativ.get(code, 0))
+            for code in set(positiv) | set(negativ)}
+
+
+def profil_speichern(user_id, sprache=None, pro_achse=None):
+    """Sprache und Laenge merken, damit /start nicht jedes Mal fragt."""
+    if not statistik_eingerichtet():
+        return False
+    befehle = []
+    if sprache:
+        befehle.append(["HSET", "sozionik:profil:%s" % user_id, "sprache", sprache])
+    if pro_achse:
+        befehle.append(["HSET", "sozionik:profil:%s" % user_id, "laenge", str(pro_achse)])
+    if not befehle:
+        return False
+    try:
+        upstash(befehle)
+        return True
+    except Exception as fehler:
+        log.warning("Profil nicht gespeichert: %s", fehler)
+        return False
+
+
+def profil_lesen(user_id):
+    """{sprache, pro_achse} aus dem gespeicherten Profil."""
+    if not statistik_eingerichtet():
+        return {}
+    try:
+        antwort = upstash([["HGETALL", "sozionik:profil:%s" % user_id]])
+    except Exception as fehler:
+        log.warning("Profil nicht gelesen: %s", fehler)
+        return {}
+    roh = antwort[0] if antwort else None
+    daten = {}
+    if isinstance(roh, dict):
+        daten = {str(k): str(v) for k, v in roh.items()}
+    elif isinstance(roh, list):
+        for i in range(0, len(roh) - 1, 2):
+            daten[str(roh[i])] = str(roh[i + 1])
+    ergebnis = {}
+    if daten.get("sprache") in texte.SPRACHEN:
+        ergebnis["sprache"] = daten["sprache"]
+    try:
+        laenge = int(daten.get("laenge", ""))
+        if laenge in (6, 12):
+            ergebnis["pro_achse"] = laenge
+    except (TypeError, ValueError):
+        pass
+    return ergebnis
+
+
+def profil_loeschen(user_id):
+    if not statistik_eingerichtet():
+        return False
+    try:
+        upstash([["DEL", "sozionik:profil:%s" % user_id]])
+        return True
+    except Exception as fehler:
+        log.warning("Profil nicht geloescht: %s", fehler)
+        return False
 
 
 def typ_schluessel(user_id):
@@ -205,6 +344,19 @@ async def stats(update, context):
             zeilen.append("%s %s: %d" % (code, tier, anzahl))
     else:
         zeilen.append(texte.ui(sprache, "stats_leer"))
+    try:
+        rueckmeldungen = await asyncio.to_thread(feedback_lesen)
+    except Exception:
+        rueckmeldungen = {}
+    if rueckmeldungen:
+        zeilen += ["", "<b>%s</b>" % texte.ui(sprache, "stats_feedback")]
+        sortiert = sorted(
+            rueckmeldungen.items(),
+            key=lambda paar: (-paar[1][1], -paar[1][0], paar[0]),
+        )
+        for code, (ja, nein) in sortiert[:8]:
+            zeilen.append("%s: %d \U0001F44D / %d \U0001F44E" % (code, ja, nein))
+
     zeilen += ["", "<i>%s</i>" % texte.ui(sprache, "stats_hinweis")]
     await update.effective_message.reply_text("\n".join(zeilen), parse_mode="HTML")
 
@@ -369,6 +521,53 @@ def baue_dual_karte(a, b, sprache="de"):
     return puffer.getvalue()
 
 
+def baue_tageskarte(code, sprache="de"):
+    """Karte fuer /heute: Tier, Typ und ein Satz fuer den Tag."""
+    info = texte.kurzinfo(code, sprache)
+    tier = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
+    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
+    karte.paste(tier.resize((KARTE_BREITE, KARTE_FOTO), Image.LANCZOS), (0, 0))
+
+    zeichner = ImageDraw.Draw(karte)
+    innen = KARTE_BREITE - 2 * KARTE_RAND
+
+    zeichner.text((KARTE_RAND, 758), "SOZIONIK",
+                  font=assets.schrift(26, fett=True), fill=TEAL)
+    zeichner.text((KARTE_RAND, 796), texte.ui(sprache, "tageskarte_titel"),
+                  font=assets.schrift(26), fill=GRAU)
+
+    rollenzeile = "%s · %s" % (info["code"], info["rolle"])
+    zeichner.text((KARTE_RAND, 840), rollenzeile,
+                  font=passende_schrift(zeichner, rollenzeile, 56, innen, fett=True), fill=INK)
+
+    tierzeile = info["tier"]
+    zeichner.text((KARTE_RAND, 918), tierzeile,
+                  font=passende_schrift(zeichner, tierzeile, 40, innen), fill=INK)
+
+    zeichner.line([(KARTE_RAND, 986), (KARTE_BREITE - KARTE_RAND, 986)], fill=LINIE, width=2)
+
+    satz = texte.tagesimpuls(sprache)
+    satz_schrift = assets.schrift(40)
+    y = 1024
+    for zeile in umbrechen(zeichner, satz, satz_schrift, innen)[:4]:
+        zeichner.text((KARTE_RAND, y), zeile, font=satz_schrift, fill=INK)
+        y += 52
+
+    heute = datetime.date.today().strftime("%d.%m.%Y")
+    zeichner.text((KARTE_RAND, 1226), heute, font=assets.schrift(28), fill=GRAU)
+
+    zeichner.text((KARTE_RAND, 1262), texte.ui(sprache, "karte_disclaimer_1"),
+                  font=assets.schrift(26), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1296), texte.ui(sprache, "karte_disclaimer_2"),
+                  font=assets.schrift(26), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot",
+                  font=assets.schrift(28, fett=True), fill=TEAL)
+
+    puffer = io.BytesIO()
+    karte.save(puffer, "JPEG", quality=90, optimize=True)
+    return puffer.getvalue()
+
+
 def antwort_tastatur(index, sprache="de"):
     """Vier Antworten untereinander, jede ein Knopf."""
     return InlineKeyboardMarkup(
@@ -473,6 +672,8 @@ async def laenge_gewaehlt(update, context, wert):
         await query.answer()
         return
     context.user_data["pro_achse"] = pro_achse
+    if update.effective_user:
+        await asyncio.to_thread(profil_speichern, update.effective_user.id, None, pro_achse)
     await query.answer()
     try:
         await query.edit_message_text(
@@ -485,6 +686,21 @@ async def laenge_gewaehlt(update, context, wert):
 
 
 async def start(update, context):
+    # Deep-Link: t.me/SozionikBot?start=<code> kommt als erstes Argument an.
+    if context.args:
+        code = str(context.args[0]).strip()
+        if re.fullmatch(r"[A-Za-z0-9_-]{4,32}", code or ""):
+            context.user_data["einladung_von"] = code
+            await update.effective_message.reply_text(
+                texte.ui(sprache_von(context), "einladung_hinweis")
+            )
+    if (not context.user_data.get("sprache") or not context.user_data.get("pro_achse")) \
+            and update.effective_user:
+        profil = await asyncio.to_thread(profil_lesen, update.effective_user.id)
+        for schluessel in ("sprache", "pro_achse"):
+            if profil.get(schluessel) and not context.user_data.get(schluessel):
+                context.user_data[schluessel] = profil[schluessel]
+
     if not context.user_data.get("sprache"):
         await update.effective_message.reply_text(
             SPRACHWAHL, reply_markup=sprache_tastatur()
@@ -509,6 +725,8 @@ async def sprache_gewaehlt(update, context, sprache):
         await query.answer()
         return
     context.user_data["sprache"] = sprache
+    if update.effective_user:
+        await asyncio.to_thread(profil_speichern, update.effective_user.id, sprache, None)
     await query.answer(
         texte.ui(sprache, "sprache_gesetzt", sprache=texte.sprache_name(sprache))
     )
@@ -545,12 +763,43 @@ async def hilfe(update, context):
     await update.effective_message.reply_text(texte.ui(sprache_von(context), "hilfe"))
 
 
+async def heute(update, context):
+    """/heute: Tageskarte mit dem eigenen Typ."""
+    sprache = sprache_von(context)
+    eigene = context.user_data.get("mein_typ")
+    if not eigene and update.effective_user:
+        eigene = await asyncio.to_thread(typ_lesen, update.effective_user.id)
+    if not eigene:
+        await update.effective_message.reply_text(
+            texte.ui(sprache, "tageskarte_erst"),
+            reply_markup=typen_tastatur("h"),
+        )
+        return
+    context.user_data["mein_typ"] = eigene
+    await tageskarte_senden(update, context, eigene)
+
+
+async def tageskarte_senden(update, context, code):
+    sprache = sprache_von(context)
+    if code not in sozionik.TYPES:
+        return
+    daten = baue_tageskarte(code, sprache)
+    await context.bot.send_photo(
+        chat_id=update.effective_chat.id,
+        photo=io.BytesIO(daten),
+        caption="%s \u00b7 %s \u2013 %s" % (
+            texte.ui(sprache, "tageskarte_titel"), code,
+            texte.typ(sprache, code)["rolle"]),
+    )
+
+
 async def vergessen(update, context):
     """/vergessen: den gespeicherten Typ loeschen."""
     sprache = sprache_von(context)
     context.user_data.pop("mein_typ", None)
     if update.effective_user:
         await asyncio.to_thread(typ_loeschen, update.effective_user.id)
+        await asyncio.to_thread(profil_loeschen, update.effective_user.id)
     await update.effective_message.reply_text(texte.ui(sprache, "vergessen_weg"))
 
 
@@ -656,10 +905,16 @@ async def ergebnis(update, context):
     except Exception:  # Nachricht zu alt oder unveraendert: nicht schlimm
         pass
 
-    knopf = InlineKeyboardMarkup(
-        [[InlineKeyboardButton(texte.ui(sprache, "karte_knopf"),
-                               callback_data="k:%s" % code)]]
-    )
+    knopf = InlineKeyboardMarkup([
+        [InlineKeyboardButton(texte.ui(sprache, "karte_knopf"),
+                              callback_data="k:%s" % code)],
+        [InlineKeyboardButton(texte.ui(sprache, "feedback_ja"),
+                              callback_data="fb:1:%s" % code),
+         InlineKeyboardButton(texte.ui(sprache, "feedback_nein"),
+                              callback_data="fb:0:%s" % code)],
+        [InlineKeyboardButton(texte.ui(sprache, "einladung_knopf"),
+                              callback_data="ei:%s" % code)],
+    ])
     chat = update.effective_chat.id
 
     if len(text) <= 1020:  # Telegram erlaubt 1024 Zeichen als Bildunterschrift
@@ -692,6 +947,81 @@ async def ergebnis(update, context):
 
     # Eigener Typ, damit /dual ihn kennt. Mit /vergessen wieder weg.
     await asyncio.to_thread(typ_speichern, update.effective_user.id, code)
+
+    await einladung_auswerten(update, context, code)
+
+
+async def einladung_senden(update, context, typ):
+    """Einladungslink erzeugen und zeigen."""
+    query = update.callback_query
+    sprache = sprache_von(context)
+    await query.answer()
+    if typ not in sozionik.TYPES:
+        return
+    code = await asyncio.to_thread(
+        einladung_anlegen, update.effective_user.id, typ, sprache
+    )
+    if not code:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=texte.ui(sprache, "stats_nicht_eingerichtet"),
+        )
+        return
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=texte.ui(sprache, "einladung_text", link=BOT_LINK + code),
+    )
+
+
+async def einladung_auswerten(update, context, eigener_typ):
+    """Wer über eine Einladung kam: beiden die Beziehung zeigen."""
+    code = context.user_data.pop("einladung_von", None)
+    if not code:
+        return
+    daten = await asyncio.to_thread(einladung_lesen, code)
+    if not daten:
+        return
+    einlader_id, einlader_typ, einlader_sprache = daten
+    sprache = sprache_von(context)
+
+    # Der neue Nutzer sieht die Beziehung.
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=texte.ui(sprache, "einladung_paar") + "\n\n"
+             + texte.kurz_dual(einlader_typ, eigener_typ, sprache),
+        parse_mode="HTML",
+    )
+
+    # Die Person, die eingeladen hat, erfaehrt davon.
+    try:
+        await context.bot.send_message(
+            chat_id=int(einlader_id),
+            text=texte.ui(einlader_sprache, "einladung_ergebnis",
+                          code=eigener_typ,
+                          rolle=texte.typ(einlader_sprache, eigener_typ)["rolle"],
+                          tier=texte.typ(einlader_sprache, eigener_typ)["tier"])
+                 + "\n\n" + texte.kurz_dual(einlader_typ, eigener_typ, einlader_sprache),
+            parse_mode="HTML",
+        )
+    except Exception as fehler:
+        log.warning("Einladungs-Nachricht nicht zugestellt: %s", fehler)
+
+
+async def feedback(update, context, wert, code):
+    """Passt / Passt nicht: anonym mitzaehlen, kein User-Bezug."""
+    query = update.callback_query
+    sprache = sprache_von(context)
+    if wert not in ("0", "1") or code not in sozionik.TYPES:
+        await query.answer()
+        return
+    gemerkt = context.user_data.setdefault("feedback", set())
+    marke = "%s:%s" % (code, wert)
+    if marke in gemerkt:
+        await query.answer(texte.ui(sprache, "feedback_schon"))
+        return
+    gemerkt.add(marke)
+    await query.answer(texte.ui(sprache, "feedback_danke"))
+    await asyncio.to_thread(feedback_schreiben, code, wert == "1")
 
 
 async def typ_zeigen(update, context, code):
@@ -768,6 +1098,22 @@ async def callback(update, context):
         await sprache_gewaehlt(update, context, wert)
     elif art == "l":
         await laenge_gewaehlt(update, context, wert)
+    elif art == "h":
+        if wert in sozionik.TYPES:
+            context.user_data["mein_typ"] = wert
+            await asyncio.to_thread(typ_speichern, update.effective_user.id, wert)
+            await query.answer()
+            await tageskarte_senden(update, context, wert)
+        else:
+            await query.answer()
+    elif art == "ei":
+        await einladung_senden(update, context, wert)
+    elif art == "fb":
+        teile = daten.split(":")
+        if len(teile) == 3:
+            await feedback(update, context, teile[1], teile[2])
+        else:
+            await query.answer()
     elif art == "kd":
         teile = daten.split(":")
         if len(teile) == 3:
@@ -881,6 +1227,7 @@ def main():
     app.add_handler(CommandHandler("stats", stats))
     app.add_handler(CommandHandler("sprache", sprache_befehl))
     app.add_handler(CommandHandler("vergessen", vergessen))
+    app.add_handler(CommandHandler("heute", heute))
     app.add_handler(CallbackQueryHandler(callback))
 
     meldung("Bot laeuft. Beenden mit Strg+C.")
