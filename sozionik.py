@@ -5,6 +5,8 @@ Typen, Tiere, Duale und Konflikte stammen aus Sozionik_Master (Blatt "Typen",
 Tier-Zuordnung nach Blatt "Korrekturen" = Katalog).
 """
 
+import random
+
 # Antworten von links nach rechts, mit ihren Punktwerten.
 ANSWER_LABELS = ["Stimmt", "Eher ja", "Eher nein", "Stimmt nicht"]
 ANSWER_VALUES = [2, 1, -1, -2]
@@ -32,6 +34,14 @@ QUESTIONS = [
     ("Lange soziale Aktivitäten erschöpfen mich.", "EI", -1),
     ("Ich mag es, neue Menschen kennenzulernen.", "EI", 1),
     ("Ich bevorzuge tiefe Gespräche mit wenigen Menschen statt oberflächlichem Austausch.", "EI", -1),
+    ("Ich ergreife in einer Gruppe meistens zuerst das Wort.", "EI", 1),
+    ("Ich denke laut, während ich mit anderen rede.", "EI", 1),
+    ("Ich lerne am liebsten im Gespräch mit anderen.", "EI", 1),
+    ("Ein Tag mit vielen Menschen macht mich lebendig.", "EI", 1),
+    ("Telefonate mit Fremden schiebe ich lieber auf.", "EI", -1),
+    ("Nach einem langen Tag mit vielen Menschen brauche ich Stille.", "EI", -1),
+    ("Bei Treffen bleibe ich lieber im Hintergrund.", "EI", -1),
+    ("Ich brauche Tage ganz für mich, sonst werde ich unruhig.", "EI", -1),
     # --- N / S ---
     ("Ich denke oft über zukünftige Möglichkeiten nach.", "NS", 1),
     ("Ich interessiere mich für große Ideen und abstrakte Themen.", "NS", 1),
@@ -43,6 +53,12 @@ QUESTIONS = [
     ("Ich vertraue mehr auf direkte Wahrnehmung als auf Intuition.", "NS", -1),
     ("Ich erkenne oft symbolische Bedeutungen im Alltag.", "NS", 1),
     ("Ich verstehe Dinge am besten durch praktische Erfahrung.", "NS", -1),
+    ("Ich stelle mir gern vor, wie die Dinge in zehn Jahren aussehen könnten.", "NS", 1),
+    ("Ich mag Bücher und Filme, die mich zum Nachdenken bringen.", "NS", 1),
+    ("Ich erkläre Dinge gern mit Bildern und Vergleichen.", "NS", 1),
+    ("Ich merke sofort, wenn in einem Raum etwas verrückt ist.", "NS", -1),
+    ("Ich arbeite am liebsten mit Dingen, die ich anfassen kann.", "NS", -1),
+    ("Ich halte mich lieber an das, was sich bewährt hat.", "NS", -1),
     # --- T / F ---
     ("Ich treffe Entscheidungen eher logisch als emotional.", "TF", 1),
     ("Gerechtigkeit ist mir wichtiger als Harmonie.", "TF", 1),
@@ -54,6 +70,12 @@ QUESTIONS = [
     ("Ich habe kein Problem damit, schwierige Wahrheiten auszusprechen.", "TF", 1),
     ("Ich setze klare Ziele und verfolge sie rational.", "TF", 1),
     ("Ich entscheide oft nach Bauchgefühl.", "TF", -1),
+    ("Ich prüfe eine Behauptung lieber nach, als sie einfach zu glauben.", "TF", 1),
+    ("In einer Diskussion zählt das bessere Argument, nicht wer es sagt.", "TF", 1),
+    ("Ich sehe einem Menschen an, wie es ihm geht.", "TF", -1),
+    ("Ich richte mich lieber danach, was der Gruppe guttut, als nach der Regel.", "TF", -1),
+    ("Ein Streit liegt mir noch lange im Magen, auch wenn er sachlich war.", "TF", -1),
+    ("Ich tröste andere oft, bevor ich nach einer Lösung suche.", "TF", -1),
     # --- J / P ---
     ("Ich plane meinen Alltag gerne im Voraus.", "JP", 1),
     ("Ich ändere meine Pläne spontan, wenn es besser erscheint.", "JP", -1),
@@ -65,6 +87,77 @@ QUESTIONS = [
     ("Zu viele Pläne engen mich ein.", "JP", -1),
     ("Ich mache Dinge gerne gründlich und vollständig.", "JP", 1),
     ("Unter Zeitdruck arbeite ich oft kreativer.", "JP", -1),
+    ("Ich schreibe mir auf, was ich diese Woche erledigen will.", "JP", 1),
+    ("Ich erledige Dinge lieber sofort als später.", "JP", 1),
+    ("Ich fühle mich besser, wenn eine Entscheidung gefallen ist.", "JP", 1),
+    ("Ich entscheide mich gern erst im letzten Moment.", "JP", -1),
+    ("Ich fange mehrere Dinge an und sehe dann, was daraus wird.", "JP", -1),
+    ("Feste Pläne fürs Wochenende mag ich nicht.", "JP", -1),
+    # --- Zweite Haelfte: 64 weitere Fragen, je Achse 8 positiv, 8 negativ ---
+    ("Auf einer Feier komme ich leicht mit Fremden ins Gespräch.", "EI", 1),
+    ("Wenn ich allein zu Hause bin, suche ich das Gespräch.", "EI", 1),
+    ("Ich arbeite lieber in einem Raum, in dem noch andere sind.", "EI", 1),
+    ("Wenn mich etwas freut, rufe ich gleich jemanden an.", "EI", 1),
+    ("Ich habe gern viele Bekannte um mich.", "EI", 1),
+    ("Ich denke besser, wenn ich mit jemandem rede.", "EI", 1),
+    ("Auf neue Kollegen gehe ich von selbst zu.", "EI", 1),
+    ("Nach einer Woche ohne Menschen werde ich unruhig.", "EI", 1),
+    ("Ein Wochenende allein erholt mich mehr als eine Party.", "EI", -1),
+    ("Ich antworte auf Nachrichten lieber später und schriftlich.", "EI", -1),
+    ("In vollen Räumen verliere ich schnell die Kraft.", "EI", -1),
+    ("Ich überlege lange, bevor ich jemanden anspreche.", "EI", -1),
+    ("Ich arbeite am liebsten mit geschlossener Tür.", "EI", -1),
+    ("Gruppenarbeit strengt mich mehr an, als sie mir gibt.", "EI", -1),
+    ("Nach einem Telefonat brauche ich erst mal Ruhe.", "EI", -1),
+    ("Fremde anzusprechen kostet mich Überwindung.", "EI", -1),
+    ("Ich frage mich oft, wie die Dinge anders laufen könnten.", "NS", 1),
+    ("In einer neuen Idee sehe ich sofort mehrere Möglichkeiten.", "NS", 1),
+    ("Ich lese lieber über Theorien als über Anleitungen.", "NS", 1),
+    ("Ich merke mir Muster besser als einzelne Zahlen.", "NS", 1),
+    ("Ich denke gern über Dinge nach, die es noch nicht gibt.", "NS", 1),
+    ("Im Gespräch springe ich gern zu den großen Zusammenhängen.", "NS", 1),
+    ("Zukunftsfragen interessieren mich mehr als die Nachrichten von heute.", "NS", 1),
+    ("In einer Geschichte ahne ich früh, worauf sie hinausläuft.", "NS", 1),
+    ("Ich merke mir Preise, Termine und Zahlen genau.", "NS", -1),
+    ("Ich lese lieber die Anleitung, als zu raten.", "NS", -1),
+    ("Ich beschreibe Dinge gern so genau, wie sie sind.", "NS", -1),
+    ("Ich verlasse mich auf das, was ich sehe und anfasse.", "NS", -1),
+    ("Ich koche lieber nach Rezept als frei.", "NS", -1),
+    ("Ich brauche Beispiele, nicht nur Erklärungen.", "NS", -1),
+    ("Ich merke sofort, wenn eine Rechnung nicht stimmt.", "NS", -1),
+    ("Ich arbeite gern mit klaren, überprüfbaren Angaben.", "NS", -1),
+    ("Lieber eine unangenehme Wahrheit als eine freundliche Unwahrheit.", "TF", 1),
+    ("Wenn jemand weint, überlege ich erst, was jetzt zu tun ist.", "TF", 1),
+    ("Ich bewerte eine Idee nach ihrem Nutzen, nicht nach ihrer Herkunft.", "TF", 1),
+    ("In einer Gruppe übernehme ich die sachliche Rolle.", "TF", 1),
+    ("Ich kann eine Entscheidung gegen die Stimmung im Raum treffen.", "TF", 1),
+    ("Ich nenne Fehler direkt, damit sie behoben werden.", "TF", 1),
+    ("Mich überzeugt ein Argument, nicht der Ton.", "TF", 1),
+    ("Wichtiger als allen zu gefallen ist, dass es funktioniert.", "TF", 1),
+    ("An einem Menschen merke ich zuerst, wie es ihm geht, dann was er sagt.", "TF", -1),
+    ("Ich kann nicht entscheiden, wenn sich alle unwohl fühlen.", "TF", -1),
+    ("Ich sage lieber nichts Kritisches, um niemanden zu verletzen.", "TF", -1),
+    ("Ich entscheide danach, was sich für die Menschen um mich richtig anfühlt.", "TF", -1),
+    ("Eine Kränkung bleibt mir länger als ein Argument.", "TF", -1),
+    ("Ich ändere meine Meinung, wenn ich merke, dass sie verletzt.", "TF", -1),
+    ("Ich achte mehr auf den Ton als auf den Inhalt.", "TF", -1),
+    ("Ich suche zuerst das Gespräch, dann die Lösung.", "TF", -1),
+    ("Ich mache mir morgens einen Plan für den Tag.", "JP", 1),
+    ("Ich mag es nicht, wenn eine Verabredung kurzfristig verschoben wird.", "JP", 1),
+    ("Ich räume auf, bevor ich anfange zu arbeiten.", "JP", 1),
+    ("Unangenehme Dinge erledige ich zuerst.", "JP", 1),
+    ("Ich mag Listen, auf denen ich abhaken kann.", "JP", 1),
+    ("Ich weiß gern früh, wie der Tag läuft.", "JP", 1),
+    ("Ich fühle mich unwohl, solange eine Sache offen ist.", "JP", 1),
+    ("Ich bin lieber zu früh da als zu spät.", "JP", 1),
+    ("Ich lasse den Tag lieber auf mich zukommen.", "JP", -1),
+    ("Ich entscheide schnell und ändere es später.", "JP", -1),
+    ("Ich habe mehrere Dinge gleichzeitig offen und mag das.", "JP", -1),
+    ("Ich räume erst auf, wenn es mich stört.", "JP", -1),
+    ("Ich mag es, wenn sich Pläne noch ändern können.", "JP", -1),
+    ("Ich fange mit dem an, was mir gerade Spaß macht.", "JP", -1),
+    ("Ich brauche keine Liste, ich merke mir das.", "JP", -1),
+    ("Ein freier Tag ohne Vorhaben ist für mich der beste.", "JP", -1),
 ]
 
 # Vier Buchstaben (E/I, N/S, T/F, J/P) -> Sozionik-Code.
@@ -122,59 +215,102 @@ TYPES = {
 DISCLAIMER = "Nur zur Unterhaltung und Selbstreflexion. Keine Diagnose."
 
 
+# So viele Fragen pro Achse stellt ein Durchlauf (Haelfte positiv, Haelfte negativ).
+PRO_ACHSE = 6
+
+
+def fragen_pro_lauf():
+    return PRO_ACHSE * len(AXES)
+
+
 def question_count():
     return len(QUESTIONS)
 
 
-def evaluate(answers):
-    """answers: dict {Frage-Index: Punktwert aus ANSWER_VALUES}.
+def waehle_fragen(anzahl_pro_achse=None, zufall=None):
+    """Waehlt zufaellig eine ausgewogene Teilmenge der Fragen.
 
-    Gibt zurueck: Typ-Code, pro Achse die Summe und ob es ein Grenzfall ist.
+    Pro Achse kommt die Haelfte aus den positiv formulierten und die Haelfte
+    aus den negativ formulierten Fragen. So kippt die Auswertung nicht, wenn
+    jemand zu allem "Stimmt" sagt.
     """
-    sums = {}
-    votes = {}
-    for axis, first, second in AXES:
-        sums[axis] = 0
-        votes[axis] = 0
+    zufall = zufall or random
+    anzahl_pro_achse = anzahl_pro_achse or PRO_ACHSE
+    auswahl = []
+    for achse, _, _ in AXES:
+        positiv = [i for i, frage in enumerate(QUESTIONS) if frage[1] == achse and frage[2] == 1]
+        negativ = [i for i, frage in enumerate(QUESTIONS) if frage[1] == achse and frage[2] == -1]
+        haelfte = anzahl_pro_achse // 2
+        auswahl += zufall.sample(positiv, haelfte)
+        auswahl += zufall.sample(negativ, anzahl_pro_achse - haelfte)
+    zufall.shuffle(auswahl)
+    return auswahl
 
-    for index, value in answers.items():
-        if index < 0 or index >= len(QUESTIONS):
+
+def evaluate(answers, fragen=None):
+    """answers: {Position im Lauf: Punktwert aus ANSWER_VALUES}.
+
+    fragen: die Liste der gestellten Fragen-Indizes (aus waehle_fragen).
+    Ohne fragen wird der ganze Fragenkatalog angenommen.
+
+    Gerechnet wird pro Achse der Mittelwert, also Summe geteilt durch die Zahl
+    der gestellten Fragen dieser Achse. Dadurch sind Laeufe mit unterschiedlich
+    vielen Fragen vergleichbar. Der Mittelwert liegt zwischen -2 und +2.
+    """
+    if fragen is None:
+        fragen = list(range(len(QUESTIONS)))
+
+    summen = {}
+    zahlen = {}
+    stimmen = {}
+    for achse, _, _ in AXES:
+        summen[achse] = 0
+        zahlen[achse] = 0
+        stimmen[achse] = 0
+
+    for position, wert in answers.items():
+        if position < 0 or position >= len(fragen):
             continue
-        _, axis, richtung = QUESTIONS[index]
-        sums[axis] += value * richtung
-        if value * richtung > 0:
-            votes[axis] += 1
-        elif value * richtung < 0:
-            votes[axis] -= 1
+        _, achse, richtung = QUESTIONS[fragen[position]]
+        summen[achse] += wert * richtung
+        zahlen[achse] += 1
+        if wert * richtung > 0:
+            stimmen[achse] += 1
+        elif wert * richtung < 0:
+            stimmen[achse] -= 1
 
     letters = []
     detail = {}
-    for axis, first, second in AXES:
-        total = sums[axis]
-        if total > 0:
-            letter = first
-        elif total < 0:
-            letter = second
-        elif votes[axis] > 0:
-            letter = first
+    for achse, erster, zweiter in AXES:
+        anzahl = zahlen[achse]
+        mittel = (summen[achse] / anzahl) if anzahl else 0.0
+        if mittel > 0:
+            buchstabe = erster
+        elif mittel < 0:
+            buchstabe = zweiter
+        elif stimmen[achse] > 0:
+            buchstabe = erster
         else:
-            # Alles widerspruchsfrei ausgeglichen: Grenzfall, zweiter Buchstabe.
-            letter = second
-        letters.append(letter)
-        detail[axis] = {
-            "summe": total,
-            "buchstabe": letter,
-            "knapp": abs(total) <= 2,
-            "erster": first,
-            "zweiter": second,
+            # Widerspruchsfrei ausgeglichen: Grenzfall, zweiter Buchstabe.
+            buchstabe = zweiter
+        letters.append(buchstabe)
+        detail[achse] = {
+            "summe": summen[achse],
+            "anzahl": anzahl,
+            "mittel": mittel,
+            "buchstabe": buchstabe,
+            "knapp": abs(mittel) <= 0.5,
+            "erster": erster,
+            "zweiter": zweiter,
         }
 
     schluessel = "".join(letters)
     detail["schluessel"] = schluessel
+    detail["anzahl"] = len(answers)
     return TYP_NAMEN[schluessel], detail
 
 
-def build_result_text(code, detail):
+def build_result_text(code, detail, anzahl=None):
     """Baut die Ergebnis-Nachricht als HTML (parse_mode=HTML)."""
     typ = TYPES[code]
     dual = TYPES[typ["dual"]]
@@ -204,15 +340,22 @@ def build_result_text(code, detail):
 
     for axis, first, second in AXES:
         info = detail[axis]
-        summe = info["summe"]
-        if summe > 0:
-            verhaeltnis = f"{first} +{summe}"
-        elif summe < 0:
-            verhaeltnis = f"{second} +{abs(summe)}"
-        else:
+        mittel = info["mittel"]
+        if abs(mittel) < 0.05:
             verhaeltnis = "ausgeglichen"
-        marke = " (Grenzfall)" if info["knapp"] else ""
-        zeilen.append(f"{first}/{second}: {verhaeltnis}{marke}")
+        else:
+            seite = first if mittel > 0 else second
+            if abs(mittel) <= 0.5:
+                staerke = "knapp"
+            elif abs(mittel) < 1.2:
+                staerke = "klar"
+            else:
+                staerke = "deutlich"
+            verhaeltnis = f"{seite} {staerke}"
+        zeilen.append(f"{first}/{second}: {verhaeltnis}")
+
+    if anzahl:
+        zeilen += ["", f"Grundlage: {anzahl} von {len(QUESTIONS)} Fragen, zufällig ausgewählt."]
 
     zeilen += ["", f"<i>{DISCLAIMER}</i>", "", "Nochmal? /erneut"]
     return "\n".join(zeilen)

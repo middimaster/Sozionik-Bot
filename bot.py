@@ -9,12 +9,16 @@ liegen nur im Arbeitsspeicher der laufenden Sitzung und sind nach einem
 Neustart weg.
 """
 
+import asyncio
+import datetime
 import io
+import json
 import logging
 import os
 import sys
 import threading
 import traceback
+import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from PIL import Image, ImageDraw
@@ -29,27 +33,141 @@ from telegram.ext import (
 
 import assets
 import sozionik
+import texte
 
 logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", level=logging.WARNING)
 log = logging.getLogger("sozionik-bot")
 
-BEGRUESSUNG = (
-    "Hallo! Hier ist der Sozionik-Test.\n\n"
-    "{anzahl} Fragen, jede mit vier Antworten. Dauert etwa fünf Minuten.\n"
-    "Am Ende bekommst du deinen Typ mit Tier, Quadra, Stärken und Schwächen, "
-    "dazu Dual und Konflikt.\n\n"
-    "Danach: /typen zeigt alle 16 Typen, /dual den Vergleich mit einem anderen Typ.\n\n"
-    "Ich speichere nichts: nach dem Ergebnis oder einem Neustart ist alles weg."
-).format(anzahl=sozionik.question_count())
+SPRACHWAHL = "Sprache wählen · Выберите язык · Оберіть мову · Choose language"
 
-HILFE = (
-    "/start – Test beginnen\n"
-    "/erneut – von vorne anfangen\n"
-    "/abbrechen – aufhören\n"
-    "/typen – alle 16 Typen mit Tieren\n"
-    "/dual – Beziehung zu einem anderen Typ\n"
-    "/hilfe – diese Übersicht"
-)
+
+def begruessung(sprache):
+    return texte.ui(
+        sprache,
+        "begruessung",
+        anzahl=sozionik.fragen_pro_lauf(),
+        pool=sozionik.question_count(),
+    )
+
+
+def sprache_von(context):
+    """Gewaehlte Sprache der Sitzung, sonst Deutsch."""
+    return context.user_data.get("sprache") or "de"
+
+
+def sprache_tastatur():
+    """Vier Sprachen als Knoepfe, zwei pro Reihe."""
+    eintraege = list(texte.SPRACHEN.items())
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(name, callback_data="s:%s" % code)
+         for code, name in eintraege[i:i + 2]]
+        for i in range(0, len(eintraege), 2)
+    ])
+
+
+# ---------------------------------------------------------------------------
+# Statistik: nur Zählung, keine Namen, keine Antworten, keine User-IDs
+# ---------------------------------------------------------------------------
+
+def kalenderwoche():
+    jahr, woche, _ = datetime.date.today().isocalendar()
+    return "%d-W%02d" % (jahr, woche)
+
+
+def statistik_eingerichtet():
+    return bool(os.environ.get("UPSTASH_REDIS_REST_URL", "").strip()
+                and os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip())
+
+
+def upstash(befehle):
+    """Schickt eine Liste Redis-Befehle an Upstash und gibt die Ergebnisse zurück."""
+    url = os.environ["UPSTASH_REDIS_REST_URL"].strip().rstrip("/") + "/pipeline"
+    daten = json.dumps(befehle).encode("utf-8")
+    anfrage = urllib.request.Request(
+        url,
+        data=daten,
+        method="POST",
+        headers={
+            "Authorization": "Bearer " + os.environ["UPSTASH_REDIS_REST_TOKEN"].strip(),
+            "Content-Type": "application/json",
+        },
+    )
+    with urllib.request.urlopen(anfrage, timeout=8) as antwort:
+        inhalt = json.loads(antwort.read().decode("utf-8"))
+    return [eintrag.get("result") if isinstance(eintrag, dict) else None for eintrag in inhalt]
+
+
+def statistik_schreiben(code):
+    """Zählt einen abgeschlossenen Test: Typ, Gesamtzahl, Kalenderwoche. Sonst nichts."""
+    if not statistik_eingerichtet():
+        return
+    try:
+        upstash([
+            ["INCR", "sozionik:gesamt"],
+            ["HINCRBY", "sozionik:typen", code, 1],
+            ["INCR", "sozionik:woche:" + kalenderwoche()],
+        ])
+    except Exception as fehler:
+        log.warning("Statistik nicht geschrieben: %s", fehler)
+
+
+def statistik_lesen():
+    gesamt, woche, typen = upstash([
+        ["GET", "sozionik:gesamt"],
+        ["GET", "sozionik:woche:" + kalenderwoche()],
+        ["HGETALL", "sozionik:typen"],
+    ])
+    verteilung = {}
+    if isinstance(typen, dict):
+        verteilung = {str(schluessel): int(wert) for schluessel, wert in typen.items()}
+    elif isinstance(typen, list):
+        for i in range(0, len(typen) - 1, 2):
+            verteilung[str(typen[i])] = int(typen[i + 1])
+    return int(gesamt or 0), int(woche or 0), verteilung
+
+
+def ist_admin(update):
+    admin = os.environ.get("ADMIN_ID", "").strip()
+    if not admin:
+        return False
+    try:
+        return str(update.effective_user.id) == admin
+    except Exception:
+        return False
+
+
+async def stats(update, context):
+    sprache = sprache_von(context)
+    if not ist_admin(update):
+        await update.effective_message.reply_text(texte.ui(sprache, "stats_verboten"))
+        return
+    if not statistik_eingerichtet():
+        await update.effective_message.reply_text(
+            texte.ui(sprache, "stats_nicht_eingerichtet")
+        )
+        return
+    try:
+        gesamt, woche, verteilung = await asyncio.to_thread(statistik_lesen)
+    except Exception as fehler:
+        log.warning("Statistik nicht gelesen: %s", fehler)
+        await update.effective_message.reply_text(texte.ui(sprache, "stats_fehler"))
+        return
+
+    zeilen = [
+        "<b>%s</b>" % texte.ui(sprache, "stats_titel"),
+        texte.ui(sprache, "stats_gesamt", anzahl=gesamt),
+        texte.ui(sprache, "stats_woche", kw=kalenderwoche().split("-W")[1], anzahl=woche),
+        "",
+    ]
+    if verteilung:
+        zeilen.append("<b>%s</b>" % texte.ui(sprache, "stats_typen"))
+        for code, anzahl in sorted(verteilung.items(), key=lambda paar: (-paar[1], paar[0])):
+            tier = texte.typ(sprache, code)["tier"] if code in sozionik.TYPES else ""
+            zeilen.append("%s %s: %d" % (code, tier, anzahl))
+    else:
+        zeilen.append(texte.ui(sprache, "stats_leer"))
+    zeilen += ["", "<i>%s</i>" % texte.ui(sprache, "stats_hinweis")]
+    await update.effective_message.reply_text("\n".join(zeilen), parse_mode="HTML")
 
 
 # ---------------------------------------------------------------------------
@@ -68,6 +186,20 @@ GRAU = (120, 117, 108)
 LINIE = (210, 203, 188)
 
 
+def passende_schrift(zeichner, text, groesse, breite, fett=False):
+    """Kleinste Schriftgroesse ab `groesse` abwaerts, bei der der Text passt.
+
+    Noetig, weil uebersetzte Rollen laenger sind als die deutschen
+    (z.B. "LIE · Предприниматель").
+    """
+    while groesse > 20:
+        schriftart = assets.schrift(groesse, fett=fett)
+        if zeichner.textlength(text, font=schriftart) <= breite:
+            return schriftart
+        groesse -= 2
+    return assets.schrift(20, fett=fett)
+
+
 def umbrechen(zeichner, text, schriftart, breite):
     """Bricht Text so um, dass er in die verfuegbare Breite passt."""
     zeilen = []
@@ -84,9 +216,9 @@ def umbrechen(zeichner, text, schriftart, breite):
     return zeilen
 
 
-def baue_karte(code):
+def baue_karte(code, sprache="de"):
     """Baut die Teilen-Karte im Speicher und gibt JPEG-Bytes zurueck."""
-    info = sozionik.kurzinfo(code)
+    info = texte.kurzinfo(code, sprache)
 
     tier = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
     karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
@@ -96,26 +228,35 @@ def baue_karte(code):
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
     zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True), fill=TEAL)
-    zeichner.text((KARTE_RAND, 800), "%s · %s" % (info["code"], info["rolle"]),
-                  font=assets.schrift(70, fett=True), fill=INK)
-    zeichner.text((KARTE_RAND, 896), info["tier"], font=assets.schrift(48), fill=INK)
-    zeichner.text((KARTE_RAND, 962), "Quadra %s · Dual %s · Konflikt %s"
-                  % (info["quadra"], info["dual"], info["konflikt"]),
-                  font=assets.schrift(28), fill=GRAU)
+
+    rollenzeile = "%s · %s" % (info["code"], info["rolle"])
+    zeichner.text((KARTE_RAND, 800), rollenzeile,
+                  font=passende_schrift(zeichner, rollenzeile, 70, innen, fett=True), fill=INK)
+
+    tierzeile = info["tier"]
+    zeichner.text((KARTE_RAND, 896), tierzeile,
+                  font=passende_schrift(zeichner, tierzeile, 48, innen), fill=INK)
+
+    infozeile = "Quadra %s · Dual %s · Konflikt %s" % (
+        info["quadra"], info["dual"], info["konflikt"])
+    zeichner.text((KARTE_RAND, 962), infozeile,
+                  font=passende_schrift(zeichner, infozeile, 28, innen), fill=GRAU)
 
     zeichner.line([(KARTE_RAND, 1024), (KARTE_BREITE - KARTE_RAND, 1024)], fill=LINIE, width=2)
 
-    zeichner.text((KARTE_RAND, 1050), "STÄRKEN", font=assets.schrift(22, fett=True), fill=TEAL)
-    staerken_schrift = assets.schrift(34)
-    y = 1086
-    for zeile in umbrechen(zeichner, info["staerken"], staerken_schrift, innen)[:2]:
+    zeichner.text((KARTE_RAND, 1050), texte.ui(sprache, "karte_staerken"),
+                  font=assets.schrift(22, fett=True), fill=TEAL)
+    staerken_schrift = assets.schrift(32)
+    y = 1084
+    for zeile in umbrechen(zeichner, info["staerken"], staerken_schrift, innen)[:3]:
         zeichner.text((KARTE_RAND, y), zeile, font=staerken_schrift, fill=INK)
-        y += 44
+        y += 42
 
     zeichner.line([(KARTE_RAND, 1226), (KARTE_BREITE - KARTE_RAND, 1226)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 1250), "Nur zur Unterhaltung und Selbstreflexion.",
+    zeichner.text((KARTE_RAND, 1250), texte.ui(sprache, "karte_disclaimer_1"),
                   font=assets.schrift(28), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1288), "Keine Diagnose.", font=assets.schrift(28), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1288), texte.ui(sprache, "karte_disclaimer_2"),
+                  font=assets.schrift(28), fill=GRAU)
     zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot", font=assets.schrift(28, fett=True), fill=TEAL)
 
     puffer = io.BytesIO()
@@ -123,12 +264,12 @@ def baue_karte(code):
     return puffer.getvalue()
 
 
-def antwort_tastatur(index):
+def antwort_tastatur(index, sprache="de"):
     """Vier Antworten untereinander, jede ein Knopf."""
     return InlineKeyboardMarkup(
         [
             [InlineKeyboardButton(label, callback_data="a:%d:%d" % (index, position))]
-            for position, label in enumerate(sozionik.ANSWER_LABELS)
+            for position, label in enumerate(texte.antworten(sprache))
         ]
     )
 
@@ -145,11 +286,10 @@ def typen_tastatur(praefix):
     return InlineKeyboardMarkup(reihen)
 
 
-def frage_text(index):
-    return "Frage {nummer} von {anzahl}\n\n{frage}".format(
-        nummer=index + 1,
-        anzahl=sozionik.question_count(),
-        frage=sozionik.QUESTIONS[index][0],
+def frage_text(position, fragen, sprache="de"):
+    return "{kopf}\n\n{frage}".format(
+        kopf=texte.ui(sprache, "frage_kopf", nummer=position + 1, anzahl=len(fragen)),
+        frage=texte.frage(sprache, fragen[position]),
     )
 
 
@@ -160,9 +300,11 @@ def naechste_frage(answers):
     return None
 
 
-async def frage_schicken(update, context, index):
-    text = frage_text(index)
-    tastatur = antwort_tastatur(index)
+async def frage_schicken(update, context, position):
+    fragen = context.user_data.get("fragen") or []
+    sprache = sprache_von(context)
+    text = frage_text(position, fragen, sprache)
+    tastatur = antwort_tastatur(position, sprache)
     if update.callback_query:
         await update.callback_query.edit_message_text(text, reply_markup=tastatur)
     else:
@@ -170,37 +312,76 @@ async def frage_schicken(update, context, index):
 
 
 async def start(update, context):
+    if not context.user_data.get("sprache"):
+        await update.effective_message.reply_text(
+            SPRACHWAHL, reply_markup=sprache_tastatur()
+        )
+        return
     context.user_data["answers"] = {}
-    await update.effective_message.reply_text(BEGRUESSUNG)
+    context.user_data["fragen"] = sozionik.waehle_fragen()
+    await update.effective_message.reply_text(begruessung(sprache_von(context)))
     await frage_schicken(update, context, 0)
 
 
-async def erneut(update, context):
+async def sprache_befehl(update, context):
+    """/sprache: Sprache jederzeit neu waehlen."""
+    await update.effective_message.reply_text(
+        SPRACHWAHL, reply_markup=sprache_tastatur()
+    )
+
+
+async def sprache_gewaehlt(update, context, sprache):
+    query = update.callback_query
+    if sprache not in texte.SPRACHEN:
+        await query.answer()
+        return
+    context.user_data["sprache"] = sprache
+    await query.answer(
+        texte.ui(sprache, "sprache_gesetzt", sprache=texte.sprache_name(sprache))
+    )
     context.user_data["answers"] = {}
-    await update.effective_message.reply_text("Alles klar, wir fangen von vorne an.")
+    context.user_data["fragen"] = sozionik.waehle_fragen()
+    try:
+        await query.edit_message_text(begruessung(sprache))
+    except Exception:
+        # Zweimal auf denselben Knopf getippt: Text ist schon da, nicht schlimm.
+        pass
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=frage_text(0, context.user_data["fragen"], sprache),
+        reply_markup=antwort_tastatur(0, sprache),
+    )
+
+
+async def erneut(update, context):
+    sprache = sprache_von(context)
+    context.user_data["answers"] = {}
+    context.user_data["fragen"] = sozionik.waehle_fragen()
+    await update.effective_message.reply_text(texte.ui(sprache, "erneut"))
     await frage_schicken(update, context, 0)
 
 
 async def abbrechen(update, context):
+    sprache = sprache_von(context)
     context.user_data.pop("answers", None)
-    await update.effective_message.reply_text(
-        "Abgebrochen. Mit /start geht es wieder los."
-    )
+    context.user_data.pop("fragen", None)
+    await update.effective_message.reply_text(texte.ui(sprache, "abgebrochen"))
 
 
 async def hilfe(update, context):
-    await update.effective_message.reply_text(HILFE)
+    await update.effective_message.reply_text(texte.ui(sprache_von(context), "hilfe"))
 
 
 async def typen(update, context):
     await update.effective_message.reply_text(
-        sozionik.typen_uebersicht(),
+        texte.typen_uebersicht(sprache_von(context)),
         parse_mode="HTML",
         reply_markup=typen_tastatur("t"),
     )
 
 
 async def dual(update, context):
+    sprache = sprache_von(context)
     eigene = context.user_data.get("mein_typ")
     argumente = context.args or []
 
@@ -208,29 +389,29 @@ async def dual(update, context):
         partner = argumente[0].strip().upper()
         if partner not in sozionik.TYPES:
             await update.effective_message.reply_text(
-                "Den Typ kenne ich nicht. Erlaubt sind: %s" % ", ".join(sozionik.TYPES)
+                texte.ui(sprache, "dual_unbekannt", liste=", ".join(sozionik.TYPES))
             )
             return
         if eigene:
             await update.effective_message.reply_text(
-                sozionik.build_dual_text(eigene, partner), parse_mode="HTML"
+                texte.build_dual_text(eigene, partner, sprache), parse_mode="HTML"
             )
         else:
             context.user_data["partner"] = partner
             await update.effective_message.reply_text(
-                "Welcher ist dein Typ?",
+                texte.ui(sprache, "dual_eigener"),
                 reply_markup=typen_tastatur("d1"),
             )
         return
 
     if eigene:
         await update.effective_message.reply_text(
-            "Welcher Typ ist der andere?",
+            texte.ui(sprache, "dual_partner"),
             reply_markup=typen_tastatur("d2"),
         )
     else:
         await update.effective_message.reply_text(
-            "Welcher ist dein Typ?",
+            texte.ui(sprache, "dual_eigener"),
             reply_markup=typen_tastatur("d1"),
         )
 
@@ -239,57 +420,63 @@ async def antwort(update, context):
     query = update.callback_query
     answers = context.user_data.get("answers")
 
+    sprache = sprache_von(context)
+
     if answers is None:
-        await query.answer("Bitte mit /start beginnen.", show_alert=True)
+        await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
         return
 
+    fragen = context.user_data.get("fragen") or []
     teile = (query.data or "").split(":")
     if len(teile) != 3:
-        await query.answer("Bitte mit /start beginnen.", show_alert=True)
+        await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
         return
     try:
-        index, position = int(teile[1]), int(teile[2])
+        position, antwort_index = int(teile[1]), int(teile[2])
     except ValueError:
-        await query.answer("Bitte mit /start beginnen.", show_alert=True)
+        await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
         return
 
-    if not (0 <= index < sozionik.question_count()) or not (
-        0 <= position < len(sozionik.ANSWER_VALUES)
+    if not (0 <= position < len(fragen)) or not (
+        0 <= antwort_index < len(sozionik.ANSWER_VALUES)
     ):
-        await query.answer("Bitte mit /start beginnen.", show_alert=True)
+        await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
         return
 
-    if index in answers:
-        await query.answer("Diese Frage ist schon beantwortet.")
+    if position in answers:
+        await query.answer(texte.ui(sprache, "schon_beantwortet"))
         return
 
-    answers[index] = sozionik.ANSWER_VALUES[position]
+    answers[position] = sozionik.ANSWER_VALUES[antwort_index]
     await query.answer()
 
-    if len(answers) >= sozionik.question_count():
+    if len(answers) >= len(fragen):
         await ergebnis(update, context)
     else:
         await frage_schicken(update, context, naechste_frage(answers))
 
 
 async def ergebnis(update, context):
+    sprache = sprache_von(context)
     answers = context.user_data.get("answers", {})
-    code, detail = sozionik.evaluate(answers)
-    text = sozionik.build_result_text(code, detail)
+    fragen = context.user_data.get("fragen") or []
+    code, detail = sozionik.evaluate(answers, fragen)
+    text = texte.build_result_text(code, detail, anzahl=len(fragen), sprache=sprache)
 
     try:
         await update.callback_query.edit_message_text(
-            "Fertig! Alle %d Fragen sind beantwortet." % sozionik.question_count()
+            texte.ui(sprache, "fertig", anzahl=len(fragen))
         )
     except Exception:  # Nachricht zu alt oder unveraendert: nicht schlimm
         pass
 
     knopf = InlineKeyboardMarkup(
-        [[InlineKeyboardButton("Karte zum Weiterleiten", callback_data="k:%s" % code)]]
+        [[InlineKeyboardButton(texte.ui(sprache, "karte_knopf"),
+                               callback_data="k:%s" % code)]]
     )
     chat = update.effective_chat.id
 
-    if len(text) <= 1000:
+    if len(text) <= 1020:  # Telegram erlaubt 1024 Zeichen als Bildunterschrift
         await context.bot.send_photo(
             chat_id=chat,
             photo=io.BytesIO(assets.bild(code)),
@@ -301,7 +488,8 @@ async def ergebnis(update, context):
         await context.bot.send_photo(
             chat_id=chat,
             photo=io.BytesIO(assets.bild(code)),
-            caption="<b>%s – %s</b> · %s" % (code, sozionik.TYPES[code]["rolle"], sozionik.TYPES[code]["tier"]),
+            caption="<b>%s – %s</b> · %s" % (
+                code, texte.typ(sprache, code)["rolle"], texte.typ(sprache, code)["tier"]),
             parse_mode="HTML",
         )
         await context.bot.send_message(
@@ -311,44 +499,51 @@ async def ergebnis(update, context):
     # Nur im Arbeitsspeicher, damit /dual den eigenen Typ kennt. Kein Speichern.
     context.user_data["mein_typ"] = code
     context.user_data.pop("answers", None)
+    context.user_data.pop("fragen", None)
+
+    # Statistik: nur der Typ und die Kalenderwoche, nichts Personenbezogenes.
+    await asyncio.to_thread(statistik_schreiben, code)
 
 
 async def typ_zeigen(update, context, code):
     query = update.callback_query
+    sprache = sprache_von(context)
     await query.answer()
     if code == "alle":
         await query.edit_message_text(
-            sozionik.typen_uebersicht(),
+            texte.typen_uebersicht(sprache),
             parse_mode="HTML",
             reply_markup=typen_tastatur("t"),
         )
         return
     await query.edit_message_text(
-        sozionik.build_type_text(code),
+        texte.build_type_text(code, sprache),
         parse_mode="HTML",
         reply_markup=InlineKeyboardMarkup([[
-            InlineKeyboardButton("Karte", callback_data="k:%s" % code),
-            InlineKeyboardButton("◀ Alle Typen", callback_data="t:alle"),
+            InlineKeyboardButton(texte.ui(sprache, "karte_kurz"), callback_data="k:%s" % code),
+            InlineKeyboardButton(texte.ui(sprache, "zurueck"), callback_data="t:alle"),
         ]]),
     )
 
 
 async def dual_zeigen(update, context, eigene, partner):
     await update.callback_query.edit_message_text(
-        sozionik.build_dual_text(eigene, partner), parse_mode="HTML"
+        texte.build_dual_text(eigene, partner, sprache_von(context)), parse_mode="HTML"
     )
 
 
 async def karte_senden(update, context, code):
     query = update.callback_query
-    await query.answer("Karte wird gebaut …")
-    daten = baue_karte(code)
-    typ = sozionik.TYPES[code]
+    sprache = sprache_von(context)
+    await query.answer(texte.ui(sprache, "karte_bauen"))
+    daten = baue_karte(code, sprache)
+    eintrag = texte.typ(sprache, code)
     await context.bot.send_photo(
         chat_id=update.effective_chat.id,
         photo=io.BytesIO(daten),
-        caption="<b>%s – %s</b> · %s\nZum Weiterleiten einfach diese Nachricht weiterleiten."
-                % (code, typ["rolle"], typ["tier"]),
+        caption="<b>%s – %s</b> · %s\n%s"
+                % (code, eintrag["rolle"], eintrag["tier"],
+                   texte.ui(sprache, "karte_caption")),
         parse_mode="HTML",
     )
 
@@ -358,7 +553,9 @@ async def callback(update, context):
     daten = query.data or ""
     art, _, wert = daten.partition(":")
 
-    if art == "a":
+    if art == "s":
+        await sprache_gewaehlt(update, context, wert)
+    elif art == "a":
         await antwort(update, context)
     elif art == "t":
         await typ_zeigen(update, context, wert)
@@ -379,13 +576,14 @@ async def callback(update, context):
         else:
             await query.answer()
             await query.edit_message_text(
-                "Dein Typ: %s. Und welcher ist der andere?" % wert,
+                texte.ui(sprache_von(context), "dual_dein_typ", code=wert),
                 reply_markup=typen_tastatur("d2"),
             )
     elif art == "d2":
         eigene = context.user_data.get("mein_typ")
         if not eigene or wert not in sozionik.TYPES:
-            await query.answer("Bitte zuerst /dual.", show_alert=True)
+            await query.answer(texte.ui(sprache_von(context), "dual_eigener"),
+                               show_alert=True)
             return
         await dual_zeigen(update, context, eigene, wert)
     else:
@@ -461,6 +659,8 @@ def main():
     app.add_handler(CommandHandler("hilfe", hilfe))
     app.add_handler(CommandHandler("typen", typen))
     app.add_handler(CommandHandler("dual", dual))
+    app.add_handler(CommandHandler("stats", stats))
+    app.add_handler(CommandHandler("sprache", sprache_befehl))
     app.add_handler(CallbackQueryHandler(callback))
 
     meldung("Bot laeuft. Beenden mit Strg+C.")
