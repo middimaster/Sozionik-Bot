@@ -120,8 +120,22 @@ def sprache_tastatur():
 # Statistik: nur Zählung, keine Namen, keine Antworten, keine User-IDs
 # ---------------------------------------------------------------------------
 
+# Render rechnet in UTC, der Betreiber in Berlin. Ohne feste Zeitzone wuerde
+# die Kalenderwoche und die Tageskarte bis zu zwei Stunden zu spaet umspringen.
+try:
+    from zoneinfo import ZoneInfo
+    ZEITZONE = ZoneInfo("Europe/Berlin")
+except Exception:  # fehlende Zeitzonendaten: dann wenigstens MEZ
+    ZEITZONE = datetime.timezone(datetime.timedelta(hours=1))
+
+
+def heute_lokal():
+    """Das Datum beim Betreiber, nicht das des Servers."""
+    return datetime.datetime.now(ZEITZONE).date()
+
+
 def kalenderwoche():
-    jahr, woche, _ = datetime.date.today().isocalendar()
+    jahr, woche, _ = heute_lokal().isocalendar()
     return "%d-W%02d" % (jahr, woche)
 
 
@@ -307,16 +321,32 @@ def einladung_lesen(code):
     return teile[0], teile[1], teile[2]
 
 
+def _feedback_feld(passt):
+    return "sozionik:feedback:ja" if passt else "sozionik:feedback:nein"
+
+
 def feedback_schreiben(code, passt):
     """Nur zaehlen, wie oft ein Typ als passend oder nicht bewertet wurde."""
     if not statistik_eingerichtet():
         return False
-    feld = "sozionik:feedback:ja" if passt else "sozionik:feedback:nein"
     try:
-        upstash([["HINCRBY", feld, code, 1]])
+        upstash([["HINCRBY", _feedback_feld(passt), code, 1]])
         return True
     except Exception as fehler:
         log.warning("Feedback nicht gezaehlt: %s", fehler)
+        return False
+
+
+def feedback_aendern(code, alt_passt, neu_passt):
+    """Eine schon abgegebene Bewertung umhaengen, statt beide zu zaehlen."""
+    if not statistik_eingerichtet():
+        return False
+    try:
+        upstash([["HINCRBY", _feedback_feld(alt_passt), code, -1],
+                 ["HINCRBY", _feedback_feld(neu_passt), code, 1]])
+        return True
+    except Exception as fehler:
+        log.warning("Feedback nicht geaendert: %s", fehler)
         return False
 
 
@@ -476,7 +506,9 @@ async def stats(update, context):
 
     quote = ""
     if starts:
-        quote = " (%d %%)" % int(round(100.0 * gesamt / starts))
+        # Bei einem Reset mitten im Test oder einem fehlgeschlagenen Zaehler
+        # kann der Abschluss ohne Start dastehen. Dann nicht ueber 100% luegen.
+        quote = " (%d %%)" % min(100, int(round(100.0 * gesamt / starts)))
     zeilen = [
         "<b>%s</b>" % texte.ui(sprache, "stats_titel"),
         texte.ui(sprache, "stats_gestartet", anzahl=starts),
@@ -733,7 +765,8 @@ def baue_ergebnis_karte(code, detail, sprache="de"):
     y = 820
     for achse, erster, zweiter in sozionik.AXES:
         mittel = detail.get(achse, {}).get("mittel", 0)
-        wort = texte.intensitaet_wort(sprache, mittel)
+        wort = texte.intensitaet_wort(sprache, mittel,
+                                      detail.get(achse, {}).get("anzahl"))
         achsen_balken(zeichner, y, achse, erster, zweiter, mittel, wort, farbe, innen,
                       sprache=sprache)
         y += 88
@@ -907,14 +940,14 @@ def baue_tageskarte(code, sprache="de"):
 
     zeichner.line([(KARTE_RAND, 986), (KARTE_BREITE - KARTE_RAND, 986)], fill=LINIE, width=2)
 
-    satz = texte.tagesimpuls(sprache)
+    satz = texte.tagesimpuls(sprache, heute_lokal())
     satz_schrift = assets.schrift(40)
     y = 1024
     for zeile in umbrechen(zeichner, satz, satz_schrift, innen)[:4]:
         zeichner.text((KARTE_RAND, y), zeile, font=satz_schrift, fill=INK)
         y += 52
 
-    heute = datetime.date.today().strftime("%d.%m.%Y")
+    heute = heute_lokal().strftime("%d.%m.%Y")
     zeichner.text((KARTE_RAND, 1226), heute, font=assets.schrift(28), fill=GRAU)
 
     zeichner.text((KARTE_RAND, 1252), texte.ui(sprache, "karte_disclaimer_1"),
@@ -1070,6 +1103,24 @@ def naechste_frage(answers):
     return None
 
 
+async def senden_mit_geduld(funktion, *args, **kwargs):
+    """Senden und bei Telegrams Ratenlimit einmal kurz warten.
+
+    Telegram erlaubt pro Chat etwa eine Nachricht pro Sekunde. Wer sehr
+    schnell antwortet, kann das Limit treffen; dann nicht die Frage verlieren,
+    sondern nach der von Telegram genannten Pause noch einmal senden.
+    """
+    try:
+        return await funktion(*args, **kwargs)
+    except RetryAfter as fehler:
+        warte = getattr(fehler, "retry_after", 2)
+        sekunden = warte.total_seconds() if hasattr(warte, "total_seconds") else float(warte or 2)
+        sekunden = max(1.0, min(sekunden, 10.0))
+        log.warning("Telegram bittet um %.0f Sekunden Pause, Nachricht wird wiederholt.", sekunden)
+        await asyncio.sleep(sekunden)
+        return await funktion(*args, **kwargs)
+
+
 async def frage_schicken(update, context, position, kopf="", neu=False):
     """Eine Frage zeigen.
 
@@ -1088,12 +1139,15 @@ async def frage_schicken(update, context, position, kopf="", neu=False):
         text = kopf + "\n\n" + text
     tastatur = antwort_tastatur(position, sprache, context.user_data.get("lauf", ""))
     if neu or update.callback_query is None:
-        await context.bot.send_message(
-            chat_id=update.effective_chat.id, text=text, reply_markup=tastatur
+        await senden_mit_geduld(
+            context.bot.send_message,
+            chat_id=update.effective_chat.id, text=text, reply_markup=tastatur,
         )
         return
     try:
-        await update.callback_query.edit_message_text(text, reply_markup=tastatur)
+        await senden_mit_geduld(
+            update.callback_query.edit_message_text, text, reply_markup=tastatur
+        )
     except Exception as fehler:
         # Zwei Klicks gleichzeitig oder eine Bildnachricht: dann lieber neu
         # schicken, als die Frage zu verlieren.
@@ -1136,8 +1190,7 @@ async def test_starten(update, context):
     context.user_data["lauf"] = secrets.token_hex(2)
     context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
     context.user_data["nachfragen"] = 0
-    # Anonymer Zaehler: wie viele Tests ueberhaupt begonnen werden.
-    await asyncio.to_thread(zaehlen, "sozionik:starts")
+    context.user_data.pop("nachgefragt", None)
     # Titelbild und der ganze Erklaertext in einer Nachricht, damit am Anfang
     # alles steht: was das ist, wie lange es dauert und was danach kommt.
     try:
@@ -1291,9 +1344,7 @@ async def erneut(update, context):
     context.user_data["lauf"] = secrets.token_hex(2)
     context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
     context.user_data["nachfragen"] = 0
-    # Auch ein neuer Durchlauf ueber /erneut ist ein Start. Sonst zaehlt der
-    # Abschluss ohne Start und die Quote steigt ueber 100 Prozent.
-    await asyncio.to_thread(zaehlen, "sozionik:starts")
+    context.user_data.pop("nachgefragt", None)
     hinweis = texte.ui(sprache, "erneut")
     if update.effective_message is not None:
         await update.effective_message.reply_text(hinweis)
@@ -1393,6 +1444,7 @@ async def abbrechen(update, context):
     context.user_data.pop("answers", None)
     context.user_data.pop("fragen", None)
     context.user_data.pop("nachfragen", None)
+    context.user_data.pop("nachgefragt", None)
     # Auch die Lauf-Kennung: sonst haelt der Bot den Test fuer laufend und
     # eine normale Nachricht startet danach keinen neuen Einstieg.
     context.user_data.pop("lauf", None)
@@ -1471,8 +1523,9 @@ async def vergessen(update, context):
     """
     sprache = sprache_von(context)
     for schluessel in ("mein_typ", "sprache", "pro_achse", "answers", "fragen",
-                       "lauf", "nachfragen", "einladung_von",
-                       "einladung_hingewiesen", "partner", "feedback"):
+                       "lauf", "nachfragen", "nachgefragt", "start_gezaehlt",
+                       "einladung_von", "einladung_hingewiesen", "partner",
+                       "feedback"):
         context.user_data.pop(schluessel, None)
     if update.effective_user:
         await asyncio.to_thread(typ_loeschen, update.effective_user.id)
@@ -1600,6 +1653,12 @@ async def antwort(update, context):
         return
 
     answers[position] = sozionik.ANSWER_VALUES[antwort_index]
+    # Anonymer Zaehler: ein Durchlauf zaehlt als begonnen, sobald die erste
+    # Antwort da ist. Wer den Test nur aufschlaegt oder zweimal "Nochmal"
+    # drueckt, verzerrt die Quote damit nicht.
+    if context.user_data.get("start_gezaehlt") != context.user_data.get("lauf"):
+        context.user_data["start_gezaehlt"] = context.user_data.get("lauf")
+        await asyncio.to_thread(zaehlen, "sozionik:starts")
     await query.answer()
 
     if len(answers) >= len(fragen):
@@ -1666,10 +1725,16 @@ async def ergebnis(update, context):
     offene = sozionik.offene_achsen(detail)
     nachfragen = context.user_data.get("nachfragen", 0)
     if offene and nachfragen < 2:
-        # Reihum ueber die offenen Achsen, nicht zweimal dieselbe.
-        achse = offene[nachfragen % len(offene)]
+        # Jede offene Achse hoechstens einmal nachfragen. Vorher lief ein
+        # Zaehler ueber die Liste; schrumpfte sie zwischendurch, wurde eine
+        # Achse uebersprungen. Bleibt nur eine Achse offen, gehen beide
+        # Zusatzfragen dorthin.
+        gefragt = context.user_data.setdefault("nachgefragt", [])
+        kandidaten = [a for a in offene if a not in gefragt] or offene
+        achse = kandidaten[0]
         index = sozionik.zusatzfrage(fragen, achse)
         if index is not None:
+            gefragt.append(achse)
             context.user_data["nachfragen"] = nachfragen + 1
             fragen.append(index)
             await frage_schicken(update, context, len(fragen) - 1,
@@ -1694,7 +1759,9 @@ async def ergebnis(update, context):
     # Heben sich alle vier Achsen auf, waere jeder Typ geraten. Dann sagt der
     # Bot das, statt einen Typ zu nennen (bei Gleichstand gewinnt sonst immer
     # der zweite Buchstabe, also I, S, F, P - und damit immer SEI).
-    ausgeglichen = all(abs(detail[achse]["mittel"]) < 0.05 for achse, _, _ in sozionik.AXES)
+    ausgeglichen = all(sozionik.ist_grenzfall(detail[achse]["mittel"],
+                                              detail[achse].get("anzahl"))
+                       for achse, _, _ in sozionik.AXES)
     if ausgeglichen:
         await unklar_senden(update, context, [])
         return
@@ -1839,14 +1906,21 @@ async def feedback(update, context, wert, code):
     if wert not in ("0", "1") or code not in sozionik.TYPES:
         await query.answer()
         return
-    gemerkt = context.user_data.setdefault("feedback", set())
-    marke = "%s:%s" % (code, wert)
-    if marke in gemerkt:
+    # Eine Bewertung pro Typ. Wer seine Meinung aendert, haengt sie um, statt
+    # beide Knoepfe zu zaehlen (sonst waeren "Passt" und "Passt nicht" beide
+    # erhoeht und die Zaehler wuerden sich gegenseitig aufheben).
+    gemerkt = context.user_data.setdefault("feedback", {})
+    vorher = gemerkt.get(code)
+    if vorher == wert:
         await query.answer(texte.ui(sprache, "feedback_schon"))
         return
-    gemerkt.add(marke)
+    if vorher is None:
+        erfolg = await asyncio.to_thread(feedback_schreiben, code, wert == "1")
+    else:
+        erfolg = await asyncio.to_thread(feedback_aendern, code, vorher == "1", wert == "1")
     await query.answer(texte.ui(sprache, "feedback_danke"))
-    await asyncio.to_thread(feedback_schreiben, code, wert == "1")
+    if erfolg:
+        gemerkt[code] = wert
 
 
 async def text_statt_bild(update, context, text, tastatur):

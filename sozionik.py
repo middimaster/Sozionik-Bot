@@ -314,10 +314,28 @@ def evaluate(answers, fragen=None):
     return TYP_NAMEN[schluessel], detail
 
 
+def ist_grenzfall(mittel, anzahl=None):
+    """Heben sich die Antworten einer Achse genau auf?
+
+    Der Mittelwert ist immer ein Vielfaches von 1/anzahl. Ein fester Wert wie
+    0,05 trifft deshalb heute nur den exakten Ausgleich, waere aber bei einer
+    laengeren Testvariante (mehr Fragen je Achse) falsch: bei 24 Fragen je
+    Achse waere schon ein einziger Schritt (1/24 = 0,042) "ausgeglichen".
+    Darum wird direkt mit einem Schritt gerechnet.
+    """
+    if not anzahl:
+        return abs(mittel) < 1e-9
+    return abs(mittel) < (1.0 / anzahl) - 1e-9
+
+
 def offene_achsen(detail):
-    """Achsen, auf denen sich die Antworten genau aufheben (|Mittel| < 0,05)."""
-    return [achse for achse, _, _ in AXES
-            if abs(detail.get(achse, {}).get("mittel", 0.0)) < 0.05]
+    """Achsen, auf denen sich die Antworten genau aufheben."""
+    offen = []
+    for achse, _, _ in AXES:
+        info = detail.get(achse) or {}
+        if ist_grenzfall(info.get("mittel", 0.0), info.get("anzahl")):
+            offen.append(achse)
+    return offen
 
 
 def zusatzfrage(fragen, achse, zufall=None):
@@ -371,7 +389,7 @@ def build_result_text(code, detail, anzahl=None):
     for axis, first, second in AXES:
         info = detail[axis]
         mittel = info["mittel"]
-        if abs(mittel) < 0.05:
+        if ist_grenzfall(mittel, info.get("anzahl")):
             verhaeltnis = "ausgeglichen"
         else:
             seite = first if mittel > 0 else second

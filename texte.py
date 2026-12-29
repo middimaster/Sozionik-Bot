@@ -93,7 +93,7 @@ TEXTE = {
             "stats_fehler": "Die Statistik antwortet gerade nicht. Bitte später noch einmal.",
             "stats_titel": "Sozionik-Bot: Zahlen",
             "stats_gesamt": "Tests insgesamt: {anzahl}",
-            "stats_gestartet": "Tests gestartet: {anzahl}",
+            "stats_gestartet": "Tests begonnen: {anzahl}",
             "stats_abgeschlossen": "davon abgeschlossen: {anzahl}{quote}",
             "stats_einladungen": "Einladungslinks erzeugt: {anzahl}",
             "stats_bewertungen": "Bewertungen: {ja} 👍 / {nein} 👎",
@@ -1033,9 +1033,9 @@ def disclaimer(sprache):
 # Nachrichten bauen
 # ---------------------------------------------------------------------------
 
-def intensitaet_wort(sprache, mittel):
+def intensitaet_wort(sprache, mittel, anzahl=None):
     """Nur die Staerke, ohne Buchstabe: fuer Karten mit beschrifteten Achsen."""
-    if abs(mittel) < 0.05:
+    if sozionik.ist_grenzfall(mittel, anzahl):
         return ui(sprache, "staerke_ausgeglichen")
     if abs(mittel) <= 0.5:
         return ui(sprache, "staerke_knapp")
@@ -1044,9 +1044,9 @@ def intensitaet_wort(sprache, mittel):
     return ui(sprache, "staerke_deutlich")
 
 
-def _staerke_wort(sprach_code, mittel, erster, zweiter):
+def _staerke_wort(sprach_code, mittel, erster, zweiter, anzahl=None):
     """Aus dem Mittelwert einer Achse ein Wort machen, z.B. 'I deutlich'."""
-    if abs(mittel) < 0.05:
+    if sozionik.ist_grenzfall(mittel, anzahl):
         return ui(sprach_code, "staerke_ausgeglichen")
     seite = erster if mittel > 0 else zweiter
     if abs(mittel) <= 0.5:
@@ -1105,11 +1105,11 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
 
     neutral = detail.get("neutral", 0)
     gesamt = detail.get("anzahl") or anzahl or 0
-    ausgeglichen = all(abs(detail[achse]["mittel"]) < 0.05
+    ausgeglichen = all(sozionik.ist_grenzfall(detail[achse]["mittel"],
+                                              detail[achse].get("anzahl"))
                        for achse, _, _ in sozionik.AXES)
     unsicher = bool(gesamt) and (neutral * 2 >= gesamt or ausgeglichen)
-    offene = [achse for achse, _, _ in sozionik.AXES
-              if abs(detail.get(achse, {}).get("mittel", 0.0)) < 0.05]
+    offene = sozionik.offene_achsen(detail)
 
     # Bei einem Grenzfall weg mit den Promi-Beispielen: sie legen den Typ fest,
     # und genau das ist er hier nicht. Ausserdem bleibt die Nachricht so unter
@@ -1122,7 +1122,8 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
         mittel = detail[achse]["mittel"]
         zeilen.append("%s/%s  %s  %s" % (
             erster, zweiter, balken(mittel),
-            _staerke_wort(sprache, mittel, erster, zweiter),
+            _staerke_wort(sprache, mittel, erster, zweiter,
+                          detail[achse].get("anzahl")),
         ))
 
     if offene and not ausgeglichen:
