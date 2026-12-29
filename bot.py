@@ -1286,17 +1286,32 @@ async def erneut(update, context):
 async def freitext(update, context):
     """Alles, was kein Befehl ist.
 
-    Wer noch keine Sprache gewaehlt hat (also neu ist), bekommt hier den Start
-    statt einer Belehrung: dann muss niemand /start tippen, ein "Hallo" reicht.
+    Eine normale Nachricht soll den Einstieg ausloesen, nicht eine Belehrung:
+    dann muss niemand /start tippen, ein "Hallo" reicht. Wer schon mittendrin
+    ist oder sein Ergebnis hat, bekommt weiter den kurzen Hinweis, damit ein
+    "Danke" nicht ungefragt einen neuen Test startet.
     """
     sprache = sprache_von(context)
-    if not context.user_data.get("sprache"):
-        await update.effective_message.reply_text(
-            texte.TEXTE["start_kontext"] + "\n\n" + SPRACHWAHL,
-            reply_markup=sprache_tastatur(),
-        )
+    laeuft = bool(context.user_data.get("lauf"))
+    eigene = context.user_data.get("mein_typ")
+    if not laeuft and not eigene and update.effective_user:
+        # Schon mal getestet, aber in dieser Sitzung noch nicht? Dann nicht
+        # ungefragt neu starten.
+        eigene = await asyncio.to_thread(typ_lesen, update.effective_user.id)
+        if eigene:
+            context.user_data["mein_typ"] = eigene
+    if not laeuft and not eigene:
+        # Gleicher Weg wie /start: Sprachwahl, Laengenfrage oder direkt der Test.
+        await start(update, context)
         return
-    await update.effective_message.reply_text(texte.ui(sprache, "freitext"))
+    # Wer schon ein Ergebnis hat: kein ungefragter Neustart, aber ein Knopf,
+    # damit "Hallo" trotzdem weiterhilft.
+    await update.effective_message.reply_text(
+        texte.ui(sprache, "freitext"),
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton(texte.ui(sprache, "nochmal_knopf"), callback_data="n:0")
+        ]]),
+    )
 
 
 async def gruppen_hinweis(update, context):
@@ -1413,9 +1428,18 @@ async def tageskarte_senden(update, context, code):
 
 
 async def vergessen(update, context):
-    """/vergessen: den gespeicherten Typ loeschen."""
+    """/vergessen: alles vergessen, was der Bot ueber diesen Nutzer weiss.
+
+    Wichtig: nicht nur der Typ in der Datenbank, sondern auch alles in der
+    laufenden Sitzung. Sonst merkt sich der Bot die gewaehlte Sprache weiter
+    und /start fragt danach keine Sprache mehr - der Bot wirkt dann wie neu,
+    verhaelt sich aber nicht so.
+    """
     sprache = sprache_von(context)
-    context.user_data.pop("mein_typ", None)
+    for schluessel in ("mein_typ", "sprache", "pro_achse", "answers", "fragen",
+                       "lauf", "nachfragen", "einladung_von",
+                       "einladung_hingewiesen", "partner", "feedback"):
+        context.user_data.pop(schluessel, None)
     if update.effective_user:
         await asyncio.to_thread(typ_loeschen, update.effective_user.id)
         await asyncio.to_thread(profil_loeschen, update.effective_user.id)
