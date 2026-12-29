@@ -78,7 +78,10 @@ def _nutzer_sperre(kennung):
     schloss = _SPERREN.get(kennung)
     if schloss is None:
         if len(_SPERREN) > 5000:
-            _SPERREN.clear()
+            # Nur freie Schloesser wegwerfen: ein gerade benutztes Schloss
+            # wuerde sonst ersetzt und die Reihenfolge pro Nutzer waere weg.
+            for alt in [k for k, wert in _SPERREN.items() if not wert.locked()]:
+                del _SPERREN[alt]
         schloss = asyncio.Lock()
         _SPERREN[kennung] = schloss
     return schloss
@@ -127,8 +130,18 @@ def statistik_eingerichtet():
                 and os.environ.get("UPSTASH_REDIS_REST_TOKEN", "").strip())
 
 
+# Nach einem Fehler wird Upstash fuer eine Minute nicht mehr gefragt. Sonst
+# haengt jede Nachricht erneut acht Sekunden am Timeout, und der Test steht
+# fuer den Nutzer, obwohl er ohne Datenbank genauso funktioniert.
+_PAUSE_BIS = 0.0
+PAUSE_SEKUNDEN = 60
+
+
 def upstash(befehle):
     """Schickt eine Liste Redis-Befehle an Upstash und gibt die Ergebnisse zurück."""
+    global _PAUSE_BIS
+    if time.time() < _PAUSE_BIS:
+        raise RuntimeError("Upstash ist nach einem Fehler kurz pausiert")
     url = os.environ["UPSTASH_REDIS_REST_URL"].strip().rstrip("/") + "/pipeline"
     daten = json.dumps(befehle).encode("utf-8")
     anfrage = urllib.request.Request(
@@ -140,8 +153,14 @@ def upstash(befehle):
             "Content-Type": "application/json",
         },
     )
-    with urllib.request.urlopen(anfrage, timeout=8) as antwort:
-        inhalt = json.loads(antwort.read().decode("utf-8"))
+    try:
+        with urllib.request.urlopen(anfrage, timeout=8) as antwort:
+            inhalt = json.loads(antwort.read().decode("utf-8"))
+    except Exception as fehler:
+        _PAUSE_BIS = time.time() + PAUSE_SEKUNDEN
+        log.warning("Upstash antwortet nicht (%s). Der Bot laeuft %d Sekunden ohne "
+                    "Datenbank weiter, der Test funktioniert normal.", fehler, PAUSE_SEKUNDEN)
+        raise
     return [eintrag.get("result") if isinstance(eintrag, dict) else None for eintrag in inhalt]
 
 
@@ -1292,6 +1311,17 @@ async def freitext(update, context):
     "Danke" nicht ungefragt einen neuen Test startet.
     """
     sprache = sprache_von(context)
+    nachricht = getattr(update.effective_message, "text", "") or ""
+    if nachricht.startswith("/"):
+        # Ein unbekannter Befehl ist kein "Hallo": kurzer Hinweis statt
+        # Teststart, sonst startet ein Tippfehler wie /stat einen Test.
+        await update.effective_message.reply_text(
+            texte.ui(sprache, "freitext"),
+            reply_markup=InlineKeyboardMarkup([[
+                InlineKeyboardButton(texte.ui(sprache, "nochmal_knopf"), callback_data="n:0")
+            ]]),
+        )
+        return
     laeuft = bool(context.user_data.get("lauf"))
     eigene = context.user_data.get("mein_typ")
     if not laeuft and not eigene and update.effective_user:
@@ -1362,6 +1392,10 @@ async def abbrechen(update, context):
     sprache = sprache_von(context)
     context.user_data.pop("answers", None)
     context.user_data.pop("fragen", None)
+    context.user_data.pop("nachfragen", None)
+    # Auch die Lauf-Kennung: sonst haelt der Bot den Test fuer laufend und
+    # eine normale Nachricht startet danach keinen neuen Einstieg.
+    context.user_data.pop("lauf", None)
     await update.effective_message.reply_text(texte.ui(sprache, "abgebrochen"))
 
 
@@ -1941,6 +1975,11 @@ async def callback(update, context):
     elif art == "z":
         await eine_zurueck(update, context, wert)
     elif art == "zz":
+        if not ist_admin(update):
+            # Alte oder fremde Knoepfe duerfen die Zaehler nicht loeschen.
+            await query.answer(texte.ui(sprache_von(context), "stats_verboten"),
+                               show_alert=True)
+            return
         await query.answer()
         if wert == "0":
             await asyncio.to_thread(zaehler_null)
@@ -1955,7 +1994,10 @@ async def callback(update, context):
         else:
             await query.answer()
     elif art == "t":
-        await typ_zeigen(update, context, wert)
+        if wert == "alle" or wert in sozionik.TYPES:
+            await typ_zeigen(update, context, wert)
+        else:
+            await query.answer()
     elif art == "k":
         if wert in sozionik.TYPES:
             await karte_senden(update, context, wert)
@@ -1995,6 +2037,12 @@ def _fehler_gebremst(schluessel, sekunden=60):
     jetzt = time.time()
     if jetzt - FEHLER_PAUSE.get(schluessel, 0) < sekunden:
         return False
+    if len(FEHLER_PAUSE) > 200:
+        # Sonst waechst die Merkliste mit jedem neuen Fehlertext weiter.
+        for alt in [k for k, zeit in FEHLER_PAUSE.items() if jetzt - zeit > 3600]:
+            del FEHLER_PAUSE[alt]
+        if len(FEHLER_PAUSE) > 200:
+            FEHLER_PAUSE.clear()
     FEHLER_PAUSE[schluessel] = jetzt
     return True
 
@@ -2106,7 +2154,7 @@ def main():
         meldung("Bitte die Umgebungsvariable TELEGRAM_BOT_TOKEN setzen "
                 "(Render: Environment -> Add Environment Variable).")
         raise SystemExit(2)
-    meldung("Token gefunden: %d Zeichen, beginnt mit %s..." % (len(token), token[:4]))
+    meldung("Token gefunden: %d Zeichen" % len(token))
     if len(token) < 20 or ":" not in token:
         meldung("WARNUNG: Der Token sieht nicht aus wie ein BotFather-Token "
                 "(Form: 1234567890:AAE...). Bitte pruefen.")
@@ -2136,9 +2184,13 @@ def main():
     app.add_handler(CommandHandler("heute", mit_sperre(heute), filters=privat))
     app.add_handler(CallbackQueryHandler(mit_sperre(callback)))
     # Alles, was kein bekannter Befehl ist, bekommt eine Antwort statt Stille.
-    app.add_handler(MessageHandler(privat & filters.TEXT & ~filters.COMMAND, freitext))
-    app.add_handler(MessageHandler(privat & ~filters.COMMAND & ~filters.TEXT, freitext))
-    app.add_handler(MessageHandler(privat & filters.COMMAND, freitext))
+    # Auch hier die Sperre pro Nutzer: sonst koennte eine Nachricht mitten in
+    # eine laufende Antwort fallen und den Test neu starten.
+    app.add_handler(MessageHandler(privat & filters.TEXT & ~filters.COMMAND,
+                                   mit_sperre(freitext)))
+    app.add_handler(MessageHandler(privat & ~filters.COMMAND & ~filters.TEXT,
+                                   mit_sperre(freitext)))
+    app.add_handler(MessageHandler(privat & filters.COMMAND, mit_sperre(freitext)))
     # Im Gruppenchat einmal der Hinweis, danach nichts mehr.
     app.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.StatusUpdate.ALL,
                                    gruppen_hinweis))

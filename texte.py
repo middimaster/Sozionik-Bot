@@ -1029,20 +1029,6 @@ def disclaimer(sprache):
     return TEXTE[sprache]["disclaimer"]
 
 
-def _staerke_wort(sprache, mittel, erster, zweiter):
-    """Aus dem Mittelwert einer Achse ein Wort machen, z.B. 'I deutlich'."""
-    if abs(mittel) < 0.05:
-        return ui(sprache, "staerke_ausgeglichen")
-    seite = erster if mittel > 0 else zweiter
-    if abs(mittel) <= 0.5:
-        wort = ui(sprache, "staerke_knapp")
-    elif abs(mittel) < 1.2:
-        wort = ui(sprache, "staerke_klar")
-    else:
-        wort = ui(sprache, "staerke_deutlich")
-    return "%s %s" % (seite, wort)
-
-
 # ---------------------------------------------------------------------------
 # Nachrichten bauen
 # ---------------------------------------------------------------------------
