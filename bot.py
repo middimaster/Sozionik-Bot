@@ -103,10 +103,11 @@ def sprache_von(context):
 
 
 def sprache_tastatur():
-    """Vier Sprachen als Knoepfe, zwei pro Reihe."""
+    """Vier Sprachen als Knoepfe mit Flagge, zwei pro Reihe."""
     eintraege = list(texte.SPRACHEN.items())
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton(name, callback_data="s:%s" % code)
+        [InlineKeyboardButton("%s %s" % (texte.FLAGGEN.get(code, ""), name),
+                              callback_data="s:%s" % code)
          for code, name in eintraege[i:i + 2]]
         for i in range(0, len(eintraege), 2)
     ])
@@ -1050,7 +1051,15 @@ def naechste_frage(answers):
     return None
 
 
-async def frage_schicken(update, context, position, kopf=""):
+async def frage_schicken(update, context, position, kopf="", neu=False):
+    """Eine Frage zeigen.
+
+    neu=True schickt sie als neue Nachricht, statt eine aeltere zu ersetzen.
+    Das braucht der Testbeginn: Titelbild und Erklaerung kommen als neue
+    Nachrichten, und die Frage muss danach die juengste im Chat sein. Wuerde
+    sie stattdessen eine aeltere Nachricht ersetzen, stuende sie ueber dem
+    Titelbild und man muesste hochscrollen.
+    """
     fragen = context.user_data.get("fragen") or []
     sprache = sprache_von(context)
     text = frage_text(position, fragen, sprache)
@@ -1059,10 +1068,20 @@ async def frage_schicken(update, context, position, kopf=""):
         # stimmt (ein spaeter geschickter Hinweis landete unter der Frage).
         text = kopf + "\n\n" + text
     tastatur = antwort_tastatur(position, sprache, context.user_data.get("lauf", ""))
-    if update.callback_query:
+    if neu or update.callback_query is None:
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id, text=text, reply_markup=tastatur
+        )
+        return
+    try:
         await update.callback_query.edit_message_text(text, reply_markup=tastatur)
-    else:
-        await update.message.reply_text(text, reply_markup=tastatur)
+    except Exception as fehler:
+        # Zwei Klicks gleichzeitig oder eine Bildnachricht: dann lieber neu
+        # schicken, als die Frage zu verlieren.
+        log.info("Frage nicht ersetzt, neu geschickt: %s", fehler)
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id, text=text, reply_markup=tastatur
+        )
 
 
 def laenge_tastatur(sprache):
@@ -1113,7 +1132,8 @@ async def test_starten(update, context):
         await context.bot.send_message(
             chat_id=update.effective_chat.id, text=begruessung(sprache, pro_achse)
         )
-    await frage_schicken(update, context, 0)
+    # Wichtig: als neue Nachricht, damit die Frage unter dem Titelbild steht.
+    await frage_schicken(update, context, 0, neu=True)
 
 
 async def laenge_gewaehlt(update, context, wert):
@@ -1192,6 +1212,13 @@ async def laenge_befehl(update, context):
     )
 
 
+async def ueber(update, context):
+    """/ueber: was Sozionik ist, kurz und ehrlich eingeordnet."""
+    await update.effective_message.reply_text(
+        texte.ui(sprache_von(context), "ueber")
+    )
+
+
 async def datenschutz(update, context):
     """/datenschutz: was gespeichert wird und was nicht.
 
@@ -1253,12 +1280,22 @@ async def erneut(update, context):
         await update.effective_message.reply_text(hinweis)
     else:
         await context.bot.send_message(chat_id=update.effective_chat.id, text=hinweis)
-    await frage_schicken(update, context, 0)
+    await frage_schicken(update, context, 0, neu=True)
 
 
 async def freitext(update, context):
-    """Alles, was kein Befehl ist: freundlich zurueck auf die Spur."""
+    """Alles, was kein Befehl ist.
+
+    Wer noch keine Sprache gewaehlt hat (also neu ist), bekommt hier den Start
+    statt einer Belehrung: dann muss niemand /start tippen, ein "Hallo" reicht.
+    """
     sprache = sprache_von(context)
+    if not context.user_data.get("sprache"):
+        await update.effective_message.reply_text(
+            texte.TEXTE["start_kontext"] + "\n\n" + SPRACHWAHL,
+            reply_markup=sprache_tastatur(),
+        )
+        return
     await update.effective_message.reply_text(texte.ui(sprache, "freitext"))
 
 
@@ -1291,6 +1328,19 @@ async def befehle_setzen(app):
         meldung("Befehlsmenue gesetzt.")
     except Exception as fehler:
         log.warning("Befehlsmenue nicht gesetzt: %s", fehler)
+    # Text auf dem Startbildschirm, bevor jemand /start tippt.
+    for sprache in texte.SPRACHEN:
+        try:
+            await app.bot.set_my_description(
+                texte.BESCHREIBUNG.get(sprache, texte.BESCHREIBUNG["de"]),
+                language_code=sprache,
+            )
+            await app.bot.set_my_short_description(
+                texte.KURZBESCHREIBUNG.get(sprache, texte.KURZBESCHREIBUNG["de"]),
+                language_code=sprache,
+            )
+        except Exception as fehler:
+            log.info("Beschreibung (%s) nicht gesetzt: %s", sprache, fehler)
 
 
 async def abbrechen(update, context):
@@ -2057,6 +2107,7 @@ def main():
     app.add_handler(CommandHandler("sprache", mit_sperre(sprache_befehl), filters=privat))
     app.add_handler(CommandHandler("laenge", mit_sperre(laenge_befehl), filters=privat))
     app.add_handler(CommandHandler("datenschutz", mit_sperre(datenschutz), filters=privat))
+    app.add_handler(CommandHandler("ueber", mit_sperre(ueber), filters=privat))
     app.add_handler(CommandHandler("vergessen", mit_sperre(vergessen), filters=privat))
     app.add_handler(CommandHandler("heute", mit_sperre(heute), filters=privat))
     app.add_handler(CallbackQueryHandler(mit_sperre(callback)))

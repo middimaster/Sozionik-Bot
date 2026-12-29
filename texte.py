@@ -13,6 +13,13 @@ import datetime
 
 import sozionik
 
+FLAGGEN = {
+    "de": "🇩🇪",
+    "ru": "🇷🇺",
+    "uk": "🇺🇦",
+    "en": "🇬🇧",
+}
+
 SPRACHEN = {
     "de": "Deutsch",
     "ru": "Русский",
@@ -52,6 +59,7 @@ TEXTE = {
                 "/heute – Tageskarte mit deinem Typ\n"
                 "/vergessen – gemerkten Typ löschen\n"
                 "/datenschutz – was ich speichere\n"
+                "/ueber – was Sozionik ist\n"
                 "/stats – Zahlen (nur für den Betreiber)\n"
                 "/hilfe – diese Übersicht"
             ),
@@ -212,6 +220,7 @@ TEXTE["ru"] = {
             "/heute — карточка дня с твоим типом\n"
             "/vergessen — удалить сохранённый тип\n"
             "/datenschutz — что я храню\n"
+            "/ueber — что такое соционика\n"
             "/stats — цифры (только для владельца)\n"
             "/hilfe — эта справка"
         ),
@@ -402,6 +411,7 @@ TEXTE["uk"] = {
             "/heute — картка дня з твоїм типом\n"
             "/vergessen — видалити збережений тип\n"
             "/datenschutz — що я зберігаю\n"
+            "/ueber — що таке соціоніка\n"
             "/stats — цифри (лише для власника)\n"
             "/hilfe — ця довідка"
         ),
@@ -592,6 +602,7 @@ TEXTE["en"] = {
             "/heute – card of the day for your type\n"
             "/vergessen – delete the saved type\n"
             "/datenschutz – what I store\n"
+            "/ueber – what socionics is\n"
             "/stats – numbers (owner only)\n"
             "/hilfe – this overview"
         ),
@@ -2576,10 +2587,10 @@ TEXTE["einladung_kontext"] = (
 )
 
 TEXTE["start_kontext"] = (
-    "Der Sozionik-Test: 16, 24 oder 48 Fragen, drei bis zehn Minuten, am Ende dein Typ mit Tier.\n"
-    "Тест по соционике: 16, 24 или 48 вопросов, от трёх до десяти минут, в конце твой тип с животным.\n"
-    "Тест із соціоніки: 16, 24 або 48 питань, від трьох до десяти хвилин, наприкінці твій тип із твариною.\n"
-    "The Sozionik test: 16, 24 or 48 questions, three to ten minutes, your type with an animal at the end."
+    "🇩🇪 Der Sozionik-Test: 16, 24 oder 48 Fragen, am Ende dein Typ mit Tier.\n\n"
+    "🇷🇺 Тест по соционике: 16, 24 или 48 вопросов, в конце твой тип с животным.\n\n"
+    "🇺🇦 Тест із соціоніки: 16, 24 або 48 питань, наприкінці твій тип із твариною.\n\n"
+    "🇬🇧 The Sozionik test: 16, 24 or 48 questions, your type with an animal at the end."
 )
 
 TEXTE["de"]["ui"]["bitte_start"] = ("Der Test ist nicht mehr aktiv (oder der Bot wurde neu "
@@ -2596,22 +2607,61 @@ BEFEHLE = {
            ("typen", "alle 16 Typen"), ("dual", "Vergleich mit einem anderen Typ"),
            ("heute", "Tageskarte"), ("sprache", "Sprache wechseln"),
            ("laenge", "Länge ändern"), ("vergessen", "gemerkten Typ löschen"),
-           ("datenschutz", "was ich speichere"), ("hilfe", "alle Befehle")],
+           ("datenschutz", "was ich speichere"), ("ueber", "was Sozionik ist"),
+           ("hilfe", "alle Befehle")],
     "ru": [("start", "начать тест"), ("erneut", "начать заново"),
            ("typen", "все 16 типов"), ("dual", "сравнение с другим типом"),
            ("heute", "карточка дня"), ("sprache", "сменить язык"),
            ("laenge", "изменить длину"), ("vergessen", "удалить сохранённый тип"),
-           ("datenschutz", "что я храню"), ("hilfe", "все команды")],
+           ("datenschutz", "что я храню"), ("ueber", "что такое соционика"),
+           ("hilfe", "все команды")],
     "uk": [("start", "почати тест"), ("erneut", "почати заново"),
            ("typen", "усі 16 типів"), ("dual", "порівняння з іншим типом"),
            ("heute", "картка дня"), ("sprache", "змінити мову"),
            ("laenge", "змінити довжину"), ("vergessen", "видалити збережений тип"),
-           ("datenschutz", "що я зберігаю"), ("hilfe", "усі команди")],
+           ("datenschutz", "що я зберігаю"), ("ueber", "що таке соціоніка"),
+           ("hilfe", "усі команди")],
     "en": [("start", "start the test"), ("erneut", "start over"),
            ("typen", "all 16 types"), ("dual", "compare with another type"),
            ("heute", "card of the day"), ("sprache", "change language"),
            ("laenge", "change the length"), ("vergessen", "delete the saved type"),
-           ("datenschutz", "what I store"), ("hilfe", "all commands")],
+           ("datenschutz", "what I store"), ("ueber", "what socionics is"),
+           ("hilfe", "all commands")],
+}
+
+
+BESCHREIBUNG = {
+    "de": (
+        "Der Sozionik-Test als Telegram-Bot. 16, 24 oder 48 Fragen, am Ende dein Typ "
+        "mit Tier, Quadra, Stärken und Schwächen, dazu Dual und Konflikt. Außerdem: "
+        "alle 16 Typen als Karten, der Vergleich mit einem anderen Typ und eine "
+        "Tageskarte. Deutsch, Russisch, Ukrainisch, Englisch. Tippe /start."
+    ),
+    "ru": (
+        "Тест по соционике в Telegram. 16, 24 или 48 вопросов, в конце твой тип с "
+        "животным, квадра, сильные и слабые стороны, дуал и конфликт. Ещё: все 16 "
+        "типов карточками, сравнение с другим типом и карточка дня. Русский, "
+        "немецкий, украинский, английский. Напиши /start."
+    ),
+    "uk": (
+        "Тест із соціоніки в Telegram. 16, 24 або 48 питань, наприкінці твій тип із "
+        "твариною, квадра, сильні й слабкі сторони, дуал і конфлікт. Ще: усі 16 "
+        "типів картками, порівняння з іншим типом і картка дня. Українська, "
+        "німецька, російська, англійська. Напиши /start."
+    ),
+    "en": (
+        "The Sozionik test as a Telegram bot. 16, 24 or 48 questions, at the end your "
+        "type with an animal, quadra, strengths and weaknesses, plus dual and "
+        "conflict. Also: all 16 types as cards, a comparison with another type and a "
+        "card of the day. English, German, Russian, Ukrainian. Type /start."
+    ),
+}
+
+KURZBESCHREIBUNG = {
+    "de": "Sozionik-Test: 16 Typen mit Tieren, Dual, Konflikt, Tageskarte.",
+    "ru": "Тест по соционике: 16 типов с животными, дуал, конфликт, карточка дня.",
+    "uk": "Тест із соціоніки: 16 типів із тваринами, дуал, конфлікт, картка дня.",
+    "en": "Sozionik test: 16 types with animals, dual, conflict, card of the day.",
 }
 
 
@@ -2769,6 +2819,44 @@ TEXTE["en"]["ui"]["zaehler_fertig"] = (
     "this week. I left the ratings (fits / does not fit) alone."
 )
 TEXTE["en"]["ui"]["zaehler_abgebrochen"] = "Nothing changed."
+
+TEXTE["de"]["ui"]["ueber"] = (
+    "Sozionik ist ein Persönlichkeitsmodell aus den 1970er-Jahren. Es teilt "
+    "Menschen nach vier Achsen ein – extravertiert oder introvertiert, intuitiv "
+    "oder sensorisch, denkend oder fühlend, rational oder irrational – und kommt "
+    "so auf 16 Typen, jeder mit einem Tier.\n\n"
+    "Die Idee dahinter: Menschen nehmen Informationen unterschiedlich auf und "
+    "entscheiden unterschiedlich, und das passt unterschiedlich gut zusammen. "
+    "Wissenschaftlich anerkannt ist das nicht. Nimm es als Werkzeug zum "
+    "Nachdenken und zum Reden übereinander, nicht als Messung."
+)
+TEXTE["ru"]["ui"]["ueber"] = (
+    "Соционика — модель личности из 1970-х годов. Она делит людей по четырём "
+    "осям — экстраверсия или интроверсия, интуиция или сенсорика, логика или "
+    "этика, рациональность или иррациональность — и получает 16 типов, у "
+    "каждого своё животное.\n\n"
+    "Смысл в том, что люди по-разному воспринимают информацию и по-разному "
+    "решают, и это по-разному сочетается. Научно это не признано. Считай это "
+    "инструментом для размышления и разговора, а не измерением."
+)
+TEXTE["uk"]["ui"]["ueber"] = (
+    "Соціоніка — модель особистості з 1970-х років. Вона поділяє людей за "
+    "чотирма осями — екстраверсія чи інтроверсія, інтуїція чи сенсорика, логіка "
+    "чи етика, раціональність чи ірраціональність — і отримує 16 типів, у "
+    "кожного своя тварина.\n\n"
+    "Сенс у тому, що люди по-різному сприймають інформацію і по-різному "
+    "вирішують, і це по-різному поєднується. Науково це не визнано. Сприймай це "
+    "як інструмент для роздумів і розмови, а не як вимірювання."
+)
+TEXTE["en"]["ui"]["ueber"] = (
+    "Socionics is a personality model from the 1970s. It sorts people along four "
+    "axes – extraverted or introverted, intuitive or sensing, thinking or feeling, "
+    "rational or irrational – and ends up with 16 types, each with an animal.\n\n"
+    "The idea behind it: people take in information differently and decide "
+    "differently, and that fits together differently well. It is not "
+    "scientifically recognised. Treat it as a tool for thinking and for talking "
+    "about each other, not as a measurement."
+)
 
 TEXTE["de"]["ui"]["datenschutz_kontakt"] = "Kontakt: {mail}"
 TEXTE["ru"]["ui"]["datenschutz_kontakt"] = "Контакт: {mail}"
