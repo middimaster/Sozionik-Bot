@@ -37,8 +37,9 @@ TEXTE = {
                 "Am Ende bekommst du deinen Typ mit Tier, Quadra, Stärken und Schwächen, "
                 "dazu Dual und Konflikt.\n\n"
                 "Danach: /typen zeigt alle 16 Typen, /dual den Vergleich mit einem anderen Typ.\n\n"
-                "Ich merke mir nur deinen Typ, damit /dual ihn kennt. Keine Antworten, "
-            "keine Namen. Mit /vergessen ist er wieder weg."
+                "Ich merke mir Typ, Sprache und Länge, damit /dual und /start sie kennen. "
+            "Keine Antworten, keine Namen. Mit /vergessen ist alles wieder weg, die Details "
+            "stehen unter /datenschutz."
             ),
             "hilfe": (
                 "/start – Test beginnen\n"
@@ -47,8 +48,10 @@ TEXTE = {
                 "/typen – alle 16 Typen mit Tieren\n"
                 "/dual – Beziehung zu einem anderen Typ\n"
                 "/sprache – Sprache wechseln\n"
+                "/laenge – Länge des Tests ändern\n"
                 "/heute – Tageskarte mit deinem Typ\n"
                 "/vergessen – gemerkten Typ löschen\n"
+                "/datenschutz – was ich speichere\n"
                 "/stats – Zahlen (nur für den Betreiber)\n"
                 "/hilfe – diese Übersicht"
             ),
@@ -82,12 +85,16 @@ TEXTE = {
             "stats_fehler": "Die Statistik antwortet gerade nicht. Bitte später noch einmal.",
             "stats_titel": "Sozionik-Bot: Zahlen",
             "stats_gesamt": "Tests insgesamt: {anzahl}",
+            "stats_gestartet": "Tests gestartet: {anzahl}",
+            "stats_abgeschlossen": "davon abgeschlossen: {anzahl}{quote}",
+            "stats_einladungen": "Einladungslinks erzeugt: {anzahl}",
+            "stats_bewertungen": "Bewertungen: {ja} 👍 / {nein} 👎",
             "stats_woche": "Diese Woche (KW {kw}): {anzahl}",
             "stats_typen": "Typen",
             "stats_leer": "Noch keine Tests abgeschlossen.",
             "stats_hinweis": (
-                "Nur Zählung: Typ, Kalenderwoche und Passt/Passt nicht. Keine Namen, "
-                "keine Antworten, keine User-IDs."
+                "Nur Zählung: gestartet, abgeschlossen, Typ, Kalenderwoche, Einladungen und "
+                "Passt/Passt nicht. Keine Namen, keine Antworten, keine User-IDs."
             ),
             "dein_typ": "Dein Sozionik-Typ: {code} – {rolle}",
             "dein_tier": "Dein Tier: {tier}",
@@ -191,8 +198,8 @@ TEXTE["ru"] = {
             "В конце — твой тип с животным, квадра, сильные и слабые стороны, "
             "а также дуал и конфликт.\n\n"
             "Потом: /typen — все 16 типов, /dual — сравнение с другим типом.\n\n"
-            "Я запоминаю только твой тип, чтобы /dual его знал. Ни ответов, ни имён. "
-            "/vergessen удалит его."
+            "Я запоминаю тип, язык и длину, чтобы /dual и /start их знали. Ни ответов, "
+            "ни имён. /vergessen удалит всё, подробности — в /datenschutz."
         ),
         "hilfe": (
             "/start — начать тест\n"
@@ -201,8 +208,10 @@ TEXTE["ru"] = {
             "/typen — все 16 типов с животными\n"
             "/dual — отношения с другим типом\n"
             "/sprache — сменить язык\n"
+            "/laenge — изменить длину теста\n"
             "/heute — карточка дня с твоим типом\n"
             "/vergessen — удалить сохранённый тип\n"
+            "/datenschutz — что я храню\n"
             "/stats — цифры (только для владельца)\n"
             "/hilfe — эта справка"
         ),
@@ -235,11 +244,16 @@ TEXTE["ru"] = {
         "stats_fehler": "Статистика сейчас не отвечает. Попробуй позже.",
         "stats_titel": "Sozionik-бот: цифры",
         "stats_gesamt": "Тестов всего: {anzahl}",
+        "stats_gestartet": "Тестов начато: {anzahl}",
+        "stats_abgeschlossen": "из них завершено: {anzahl}{quote}",
+        "stats_einladungen": "Создано ссылок-приглашений: {anzahl}",
+        "stats_bewertungen": "Оценки: {ja} 👍 / {nein} 👎",
         "stats_woche": "На этой неделе (KW {kw}): {anzahl}",
         "stats_typen": "Типы",
         "stats_leer": "Пока нет завершённых тестов.",
         "stats_hinweis": (
-            "Только счёт: тип, неделя и «похоже / не похоже». Ни имён, ни ответов, ни ID."
+            "Только счёт: начато, завершено, тип, неделя, приглашения и «похоже / не "
+            "похоже». Ни имён, ни ответов, ни ID."
         ),
         "dein_typ": "Твой соционический тип: {code} – {rolle}",
         "dein_tier": "Твоё животное: {tier}",
@@ -374,8 +388,8 @@ TEXTE["uk"] = {
             "Наприкінці — твій тип із твариною, квадра, сильні та слабкі сторони, "
             "а також дуал і конфлікт.\n\n"
             "Потім: /typen — усі 16 типів, /dual — порівняння з іншим типом.\n\n"
-            "Я запам'ятовую лише твій тип, щоб /dual його знав. Ні відповідей, ні імен. "
-            "/vergessen видалить його."
+            "Я запам'ятовую тип, мову й довжину, щоб /dual і /start їх знали. Ні відповідей, "
+            "ні імен. /vergessen видалить усе, подробиці — у /datenschutz."
         ),
         "hilfe": (
             "/start — почати тест\n"
@@ -384,8 +398,10 @@ TEXTE["uk"] = {
             "/typen — усі 16 типів із тваринами\n"
             "/dual — стосунки з іншим типом\n"
             "/sprache — змінити мову\n"
+            "/laenge — змінити довжину тесту\n"
             "/heute — картка дня з твоїм типом\n"
             "/vergessen — видалити збережений тип\n"
+            "/datenschutz — що я зберігаю\n"
             "/stats — цифри (лише для власника)\n"
             "/hilfe — ця довідка"
         ),
@@ -418,11 +434,16 @@ TEXTE["uk"] = {
         "stats_fehler": "Статистика зараз не відповідає. Спробуй пізніше.",
         "stats_titel": "Sozionik-бот: цифри",
         "stats_gesamt": "Тестів усього: {anzahl}",
+        "stats_gestartet": "Тестів розпочато: {anzahl}",
+        "stats_abgeschlossen": "з них завершено: {anzahl}{quote}",
+        "stats_einladungen": "Створено посилань-запрошень: {anzahl}",
+        "stats_bewertungen": "Оцінки: {ja} 👍 / {nein} 👎",
         "stats_woche": "Цього тижня (KW {kw}): {anzahl}",
         "stats_typen": "Типи",
         "stats_leer": "Поки немає завершених тестів.",
         "stats_hinweis": (
-            "Лише підрахунок: тип, тиждень і «схоже / не схоже». Ні імен, ні відповідей, ні ID."
+            "Лише підрахунок: розпочато, завершено, тип, тиждень, запрошення і «схоже / не "
+            "схоже». Ні імен, ні відповідей, ні ID."
         ),
         "dein_typ": "Твій соціонічний тип: {code} – {rolle}",
         "dein_tier": "Твоя тварина: {tier}",
@@ -557,8 +578,8 @@ TEXTE["en"] = {
             "At the end you get your type with animal, quadra, strengths and weaknesses, "
             "plus dual and conflict.\n\n"
             "After that: /typen shows all 16 types, /dual compares you with another type.\n\n"
-            "I only remember your type so /dual knows it. No answers, no names. "
-            "/vergessen deletes it."
+            "I remember your type, language and length so /dual and /start know them. "
+            "No answers, no names. /vergessen deletes everything, details in /datenschutz."
         ),
         "hilfe": (
             "/start – start the test\n"
@@ -567,8 +588,10 @@ TEXTE["en"] = {
             "/typen – all 16 types with animals\n"
             "/dual – relationship with another type\n"
             "/sprache – change language\n"
+            "/laenge – change the length of the test\n"
             "/heute – card of the day for your type\n"
             "/vergessen – delete the saved type\n"
+            "/datenschutz – what I store\n"
             "/stats – numbers (owner only)\n"
             "/hilfe – this overview"
         ),
@@ -601,11 +624,16 @@ TEXTE["en"] = {
         "stats_fehler": "The statistics are not answering right now. Try again later.",
         "stats_titel": "Sozionik bot: numbers",
         "stats_gesamt": "Tests in total: {anzahl}",
+        "stats_gestartet": "Tests started: {anzahl}",
+        "stats_abgeschlossen": "of them completed: {anzahl}{quote}",
+        "stats_einladungen": "Invite links created: {anzahl}",
+        "stats_bewertungen": "Ratings: {ja} 👍 / {nein} 👎",
         "stats_woche": "This week (week {kw}): {anzahl}",
         "stats_typen": "Types",
         "stats_leer": "No completed tests yet.",
         "stats_hinweis": (
-            "Counting only: type, week and fits/doesn't fit. No names, no answers, no user IDs."
+            "Counting only: started, completed, type, week, invitations and fits/doesn't fit. "
+            "No names, no answers, no user IDs."
         ),
         "dein_typ": "Your socionics type: {code} – {rolle}",
         "dein_tier": "Your animal: {tier}",
@@ -1008,6 +1036,17 @@ def _staerke_wort(sprache, mittel, erster, zweiter):
 # Nachrichten bauen
 # ---------------------------------------------------------------------------
 
+def intensitaet_wort(sprache, mittel):
+    """Nur die Staerke, ohne Buchstabe: fuer Karten mit beschrifteten Achsen."""
+    if abs(mittel) < 0.05:
+        return ui(sprache, "staerke_ausgeglichen")
+    if abs(mittel) <= 0.5:
+        return ui(sprache, "staerke_knapp")
+    if abs(mittel) < 1.2:
+        return ui(sprache, "staerke_klar")
+    return ui(sprache, "staerke_deutlich")
+
+
 def _staerke_wort(sprach_code, mittel, erster, zweiter):
     """Aus dem Mittelwert einer Achse ein Wort machen, z.B. 'I deutlich'."""
     if abs(mittel) < 0.05:
@@ -1072,8 +1111,13 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
     ausgeglichen = all(abs(detail[achse]["mittel"]) < 0.05
                        for achse, _, _ in sozionik.AXES)
     unsicher = bool(gesamt) and (neutral * 2 >= gesamt or ausgeglichen)
+    offene = [achse for achse, _, _ in sozionik.AXES
+              if abs(detail.get(achse, {}).get("mittel", 0.0)) < 0.05]
 
-    if not unsicher:
+    # Bei einem Grenzfall weg mit den Promi-Beispielen: sie legen den Typ fest,
+    # und genau das ist er hier nicht. Ausserdem bleibt die Nachricht so unter
+    # der Grenze von 1024 Zeichen fuer die Bildunterschrift.
+    if not unsicher and not offene:
         zeilen += promi_block(sprache, code) + [""]
 
     zeilen.append("\U0001F4CA <b>%s</b>" % ui(sprache, "achsen"))
@@ -1084,8 +1128,25 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
             _staerke_wort(sprache, mittel, erster, zweiter),
         ))
 
+    if offene and not ausgeglichen:
+        if len(offene) == 1:
+            name = offene[0]
+            _, erster, zweiter = next(a for a in sozionik.AXES if a[0] == name)
+            anderer = sozionik.kipptyp(code, name)
+            if anderer:
+                zeilen.append("\u2696\ufe0f " + ui(sprache, "kippe",
+                                                   achse="%s/%s" % (erster, zweiter),
+                                                   eins=code, zwei=anderer))
+            else:
+                zeilen.append("\u2696\ufe0f " + ui(sprache, "kippe_mehrere", anzahl=1))
+        else:
+            zeilen.append("\u2696\ufe0f " + ui(sprache, "kippe_mehrere",
+                                               anzahl=len(offene)))
+
     if unsicher:
         zeilen.append("\U0001F9E9 " + ui(sprache, "wenig_info"))
+        if gesamt and gesamt < 48:
+            zeilen.append("\U0001F4AC " + ui(sprache, "laenger_genauer"))
     elif ausgeglichen:
         zeilen.append("\U0001F9E9 " + ui(sprache, "alle_ausgeglichen"))
     else:
@@ -1217,6 +1278,87 @@ def typen_uebersicht(sprache="de"):
     return "\n".join(zeilen).rstrip()
 
 
+SATZ = {
+    "de": {
+        "ILE": "Ich habe drei Ideen, bevor du den Satz zu Ende gesprochen hast.",
+        "SEI": "Ich merke sofort, ob sich ein Raum gut anfühlt, und richte ihn danach ein.",
+        "ESE": "Ich bringe Leute zusammen und merke, wenn jemand fehlt.",
+        "LII": "Ich denke lieber eine Stunde nach, als eine falsche Antwort zu geben.",
+        "EIE": "Ich rede über das, was möglich wäre, bis andere es auch sehen.",
+        "LSI": "Ich halte Ordnung, weil sie mir Ruhe gibt, nicht weil ich Regeln liebe.",
+        "SLE": "Sag mir, was das Ziel ist, und ich gehe voran.",
+        "IEI": "Ich spüre die Stimmung, bevor jemand sie ausspricht.",
+        "SEE": "Ich weiß, was ich will, und wen ich dafür brauche.",
+        "ILI": "Ich sehe das Problem früh und sage es, auch wenn es niemand hören will.",
+        "LIE": "Ich sehe, wohin es gehen soll, und fange schon mal an.",
+        "ESI": "Ich merke mir, wer zu mir hält, und halte zu ihm.",
+        "LSE": "Ich mache Dinge fertig, auch wenn sie langweilig sind.",
+        "EII": "Ich sehe, was ein Mensch braucht, oft bevor er es sagt.",
+        "IEE": "Ich erkenne in jedem eine Möglichkeit, die er selbst noch nicht sieht.",
+        "SLI": "Ich baue Dinge, die halten, und rede darüber nur, wenn du fragst.",
+    },
+    "ru": {
+        "ILE": "У меня три идеи, прежде чем ты договоришь фразу.",
+        "SEI": "Я сразу чувствую, уютно ли в комнате, — и устраиваю её под это.",
+        "ESE": "Я собираю людей вместе и замечаю, если кого-то не хватает.",
+        "LII": "Лучше подумаю час, чем дам неверный ответ.",
+        "EIE": "Я говорю о том, что возможно, пока другие это не увидят.",
+        "LSI": "Я держу порядок, потому что он даёт мне покой, а не потому что люблю правила.",
+        "SLE": "Скажи, какая цель, — и я иду вперёд.",
+        "IEI": "Я чувствую настроение раньше, чем его назовут.",
+        "SEE": "Я знаю, чего хочу, и кто мне для этого нужен.",
+        "ILI": "Я вижу проблему рано и говорю о ней, даже если никто не хочет слышать.",
+        "LIE": "Я вижу, куда всё идёт, и уже начинаю.",
+        "ESI": "Я помню, кто за меня, — и держусь за него.",
+        "LSE": "Я довожу дело до конца, даже если оно скучное.",
+        "EII": "Я вижу, что нужно человеку, часто раньше, чем он сам скажет.",
+        "IEE": "В каждом я вижу возможность, которой он сам пока не видит.",
+        "SLI": "Я делаю вещи, которые держатся, — и говорю о них, только если спросишь.",
+    },
+    "uk": {
+        "ILE": "У мене три ідеї, перш ніж ти договориш фразу.",
+        "SEI": "Я відразу відчуваю, затишно в кімнаті, — і влаштовую її під це.",
+        "ESE": "Я збираю людей разом і помічаю, якщо когось бракує.",
+        "LII": "Краще подумаю годину, ніж дам хибну відповідь.",
+        "EIE": "Я говорю про те, що можливе, поки інші цього не побачать.",
+        "LSI": "Я тримаю лад, бо він дає мені спокій, а не тому що люблю правила.",
+        "SLE": "Скажи, яка мета, — і я йду вперед.",
+        "IEI": "Я відчуваю настрій раніше, ніж його назвуть.",
+        "SEE": "Я знаю, чого хочу, і хто мені для цього потрібен.",
+        "ILI": "Я бачу проблему рано і кажу про неї, навіть якщо ніхто не хоче чути.",
+        "LIE": "Я бачу, куди все йде, і вже починаю.",
+        "ESI": "Я пам'ятаю, хто за мене, — і тримаюся за нього.",
+        "LSE": "Я доводжу справу до кінця, навіть якщо вона нудна.",
+        "EII": "Я бачу, що потрібно людині, часто раніше, ніж вона скаже.",
+        "IEE": "У кожному я бачу можливість, якої він сам поки не бачить.",
+        "SLI": "Я роблю речі, що тримаються, — і говорю про них, лише якщо спитаєш.",
+    },
+    "en": {
+        "ILE": "I have three ideas before you finish the sentence.",
+        "SEI": "I feel at once whether a room is comfortable, and I arrange it that way.",
+        "ESE": "I bring people together and notice when someone is missing.",
+        "LII": "I would rather think for an hour than give a wrong answer.",
+        "EIE": "I talk about what could be until others see it too.",
+        "LSI": "I keep order because it calms me, not because I love rules.",
+        "SLE": "Tell me the goal and I go first.",
+        "IEI": "I feel the mood before anyone names it.",
+        "SEE": "I know what I want, and who I need for it.",
+        "ILI": "I see the problem early and say it, even when nobody wants to hear.",
+        "LIE": "I see where it is going and I already start.",
+        "ESI": "I remember who stands by me, and I stand by them.",
+        "LSE": "I finish things, even the boring ones.",
+        "EII": "I see what a person needs, often before they say it.",
+        "IEE": "In everyone I see a possibility they do not see yet themselves.",
+        "SLI": "I build things that last, and I only talk about them if you ask.",
+    },
+}
+
+
+def satz(sprache, code):
+    """Der typische Satz eines Typs in dieser Sprache."""
+    return SATZ.get(sprache, SATZ["de"]).get(code, "")
+
+
 def kurzinfo(code, sprache="de"):
     """Die Zeilen fuer die Teilen-Karte."""
     rohdaten = sozionik.TYPES[code]
@@ -1229,6 +1371,8 @@ def kurzinfo(code, sprache="de"):
         "dual": "%s %s" % (rohdaten["dual"], typ(sprache, rohdaten["dual"])["tier"]),
         "konflikt": "%s %s" % (rohdaten["konflikt"], typ(sprache, rohdaten["konflikt"])["tier"]),
         "staerken": eigener["staerken"],
+        "schwaechen": eigener["schwaechen"],
+        "satz": satz(sprache, code),
     }
 
 
@@ -1798,7 +1942,7 @@ TEXTE["de"]["ui"]["laenge_frage"] = "Wie genau soll es sein?"
 TEXTE["de"]["ui"]["laenge_kurz"] = "Kurz · 24 Fragen"
 TEXTE["de"]["ui"]["laenge_lang"] = "Genau · 48 Fragen"
 TEXTE["de"]["ui"]["gespeichert"] = "Deinen Typ merke ich, damit /dual ihn kennt. Mit /vergessen ist er wieder weg."
-TEXTE["de"]["ui"]["vergessen_weg"] = "Gelöscht. Ich kenne deinen Typ nicht mehr."
+TEXTE["de"]["ui"]["vergessen_weg"] = ("Gelöscht: dein Typ, deine Sprache, deine Länge und deine Einladungs-Codes. Ich fange beim nächsten Mal von vorne an.")
 TEXTE["de"]["ui"]["willkommen_zurueck"] = "Dein letzter Typ: {code} – {rolle}."
 TEXTE["de"]["ui"]["dual_gespeichert"] = "Dein Typ ist gespeichert: {code}. Und welcher ist der andere?"
 TEXTE["de"]["ui"]["karte_dual_knopf"] = "Karte zu zweit"
@@ -1811,7 +1955,7 @@ TEXTE["ru"]["ui"]["laenge_frage"] = "Насколько подробно?"
 TEXTE["ru"]["ui"]["laenge_kurz"] = "Коротко · 24 вопроса"
 TEXTE["ru"]["ui"]["laenge_lang"] = "Подробно · 48 вопросов"
 TEXTE["ru"]["ui"]["gespeichert"] = "Твой тип я запоминаю, чтобы /dual его знал. /vergessen удалит его."
-TEXTE["ru"]["ui"]["vergessen_weg"] = "Удалено. Я больше не знаю твой тип."
+TEXTE["ru"]["ui"]["vergessen_weg"] = ("Удалено: тип, язык, длина и коды приглашений. В следующий раз начнём с начала.")
 TEXTE["ru"]["ui"]["willkommen_zurueck"] = "Твой прошлый тип: {code} – {rolle}."
 TEXTE["ru"]["ui"]["dual_gespeichert"] = "Твой тип сохранён: {code}. А у другого?"
 TEXTE["ru"]["ui"]["karte_dual_knopf"] = "Карточка на двоих"
@@ -1824,7 +1968,7 @@ TEXTE["uk"]["ui"]["laenge_frage"] = "Наскільки докладно?"
 TEXTE["uk"]["ui"]["laenge_kurz"] = "Коротко · 24 питання"
 TEXTE["uk"]["ui"]["laenge_lang"] = "Докладно · 48 питань"
 TEXTE["uk"]["ui"]["gespeichert"] = "Твій тип я запам'ятовую, щоб /dual його знав. /vergessen видалить його."
-TEXTE["uk"]["ui"]["vergessen_weg"] = "Видалено. Я більше не знаю твій тип."
+TEXTE["uk"]["ui"]["vergessen_weg"] = ("Видалено: тип, мову, довжину й коди запрошень. Наступного разу почнемо спочатку.")
 TEXTE["uk"]["ui"]["willkommen_zurueck"] = "Твій минулий тип: {code} – {rolle}."
 TEXTE["uk"]["ui"]["dual_gespeichert"] = "Твій тип збережено: {code}. А в іншого?"
 TEXTE["uk"]["ui"]["karte_dual_knopf"] = "Картка на двох"
@@ -1837,7 +1981,7 @@ TEXTE["en"]["ui"]["laenge_frage"] = "How thorough should it be?"
 TEXTE["en"]["ui"]["laenge_kurz"] = "Short · 24 questions"
 TEXTE["en"]["ui"]["laenge_lang"] = "Thorough · 48 questions"
 TEXTE["en"]["ui"]["gespeichert"] = "I remember your type so /dual knows it. /vergessen deletes it."
-TEXTE["en"]["ui"]["vergessen_weg"] = "Deleted. I no longer know your type."
+TEXTE["en"]["ui"]["vergessen_weg"] = ("Deleted: your type, language, length and invitation codes. Next time we start from scratch.")
 TEXTE["en"]["ui"]["willkommen_zurueck"] = "Your last type: {code} – {rolle}."
 TEXTE["en"]["ui"]["dual_gespeichert"] = "Your type is saved: {code}. And the other person?"
 TEXTE["en"]["ui"]["karte_dual_knopf"] = "Card for two"
@@ -2359,22 +2503,22 @@ def tagesimpuls(sprache, datum=None):
     return pool[datum.toordinal() % len(pool)]
 
 # Titelbild beim ersten Start
-TEXTE["de"]["ui"]["cover_titel"] = "Dein Typ in fünf Minuten"
+TEXTE["de"]["ui"]["cover_titel"] = "Dein Typ in wenigen Minuten"
 TEXTE["de"]["ui"]["cover_untertitel"] = "16 Typen · 128 Fragen im Pool · vier Sprachen"
 TEXTE["de"]["ui"]["cover_caption"] = "Willkommen beim Sozionik-Test. Erst die Sprache, dann kurz oder genau, dann die Fragen."
-TEXTE["ru"]["ui"]["cover_titel"] = "Твой тип за пять минут"
+TEXTE["ru"]["ui"]["cover_titel"] = "Твой тип за несколько минут"
 TEXTE["ru"]["ui"]["cover_untertitel"] = "16 типов · 128 вопросов · четыре языка"
 TEXTE["ru"]["ui"]["cover_caption"] = "Добро пожаловать в тест по соционике. Сначала язык, потом коротко или подробно, потом вопросы."
-TEXTE["uk"]["ui"]["cover_titel"] = "Твій тип за п'ять хвилин"
+TEXTE["uk"]["ui"]["cover_titel"] = "Твій тип за кілька хвилин"
 TEXTE["uk"]["ui"]["cover_untertitel"] = "16 типів · 128 питань · чотири мови"
 TEXTE["uk"]["ui"]["cover_caption"] = "Вітаю в тесті із соціоніки. Спершу мова, потім коротко чи докладно, потім питання."
-TEXTE["en"]["ui"]["cover_titel"] = "Your type in five minutes"
+TEXTE["en"]["ui"]["cover_titel"] = "Your type in a few minutes"
 TEXTE["en"]["ui"]["cover_untertitel"] = "16 types · 128 questions · four languages"
 TEXTE["en"]["ui"]["cover_caption"] = "Welcome to the Sozionik test. Language first, then short or thorough, then the questions."
-TEXTE["de"]["ui"]["cover_schritte"] = "1 · Sprache wählen   2 · 24 oder 48 Fragen   3 · Dein Typ mit Tier"
-TEXTE["ru"]["ui"]["cover_schritte"] = "1 · Выбрать язык   2 · 24 или 48 вопросов   3 · Твой тип с животным"
-TEXTE["uk"]["ui"]["cover_schritte"] = "1 · Обрати мову   2 · 24 або 48 питань   3 · Твій тип із твариною"
-TEXTE["en"]["ui"]["cover_schritte"] = "1 · Pick a language   2 · 24 or 48 questions   3 · Your type with animal"
+TEXTE["de"]["ui"]["cover_schritte"] = "1 · Sprache wählen   2 · Länge wählen   3 · Dein Typ mit Tier"
+TEXTE["ru"]["ui"]["cover_schritte"] = "1 · Выбрать язык   2 · Выбрать длину   3 · Твой тип с животным"
+TEXTE["uk"]["ui"]["cover_schritte"] = "1 · Обрати мову   2 · Обрати довжину   3 · Твій тип із твариною"
+TEXTE["en"]["ui"]["cover_schritte"] = "1 · Pick a language   2 · Pick a length   3 · Your type with animal"
 TEXTE["de"]["ui"]["nochmal_knopf"] = "Nochmal"
 TEXTE["ru"]["ui"]["nochmal_knopf"] = "Ещё раз"
 TEXTE["uk"]["ui"]["nochmal_knopf"] = "Ще раз"
@@ -2420,11 +2564,22 @@ TEXTE["uk"]["ui"]["nur_privat"] = ("Напиши мені в особисті, �
 TEXTE["en"]["ui"]["nur_privat"] = ("Please write to me privately, the test gets lost in a "
                                    "group chat: t.me/SozionikBot")
 
+TEXTE["einladung_kontext"] = (
+    "Du kommst über eine Einladung. Am Ende sage ich dir und der Person, die dich "
+    "eingeladen hat, wie eure Typen zueinander stehen.\n"
+    "Ты пришёл по приглашению. В конце я скажу тебе и тому, кто тебя пригласил, как "
+    "соотносятся ваши типы.\n"
+    "Ти прийшов за запрошенням. Наприкінці я скажу тобі й тому, хто тебе запросив, як "
+    "співвідносяться ваші типи.\n"
+    "You came through an invitation. At the end I will tell you and the person who "
+    "invited you how your types fit together."
+)
+
 TEXTE["start_kontext"] = (
-    "Der Sozionik-Test: 24 Fragen, rund fünf Minuten, am Ende dein Typ mit Tier.\n"
-    "Тест по соционике: 24 вопроса, около пяти минут, в конце твой тип с животным.\n"
-    "Тест із соціоніки: 24 питання, близько п'яти хвилин, наприкінці твій тип із твариною.\n"
-    "The Sozionik test: 24 questions, about five minutes, your type with an animal at the end."
+    "Der Sozionik-Test: 16, 24 oder 48 Fragen, drei bis zehn Minuten, am Ende dein Typ mit Tier.\n"
+    "Тест по соционике: 16, 24 или 48 вопросов, от трёх до десяти минут, в конце твой тип с животным.\n"
+    "Тест із соціоніки: 16, 24 або 48 питань, від трьох до десяти хвилин, наприкінці твій тип із твариною.\n"
+    "The Sozionik test: 16, 24 or 48 questions, three to ten minutes, your type with an animal at the end."
 )
 
 TEXTE["de"]["ui"]["bitte_start"] = ("Der Test ist nicht mehr aktiv (oder der Bot wurde neu "
@@ -2440,30 +2595,320 @@ BEFEHLE = {
     "de": [("start", "Test beginnen"), ("erneut", "von vorne anfangen"),
            ("typen", "alle 16 Typen"), ("dual", "Vergleich mit einem anderen Typ"),
            ("heute", "Tageskarte"), ("sprache", "Sprache wechseln"),
-           ("vergessen", "gemerkten Typ löschen"), ("hilfe", "alle Befehle")],
+           ("laenge", "Länge ändern"), ("vergessen", "gemerkten Typ löschen"),
+           ("datenschutz", "was ich speichere"), ("hilfe", "alle Befehle")],
     "ru": [("start", "начать тест"), ("erneut", "начать заново"),
            ("typen", "все 16 типов"), ("dual", "сравнение с другим типом"),
            ("heute", "карточка дня"), ("sprache", "сменить язык"),
-           ("vergessen", "удалить сохранённый тип"), ("hilfe", "все команды")],
+           ("laenge", "изменить длину"), ("vergessen", "удалить сохранённый тип"),
+           ("datenschutz", "что я храню"), ("hilfe", "все команды")],
     "uk": [("start", "почати тест"), ("erneut", "почати заново"),
            ("typen", "усі 16 типів"), ("dual", "порівняння з іншим типом"),
            ("heute", "картка дня"), ("sprache", "змінити мову"),
-           ("vergessen", "видалити збережений тип"), ("hilfe", "усі команди")],
+           ("laenge", "змінити довжину"), ("vergessen", "видалити збережений тип"),
+           ("datenschutz", "що я зберігаю"), ("hilfe", "усі команди")],
     "en": [("start", "start the test"), ("erneut", "start over"),
            ("typen", "all 16 types"), ("dual", "compare with another type"),
            ("heute", "card of the day"), ("sprache", "change language"),
-           ("vergessen", "delete the saved type"), ("hilfe", "all commands")],
+           ("laenge", "change the length"), ("vergessen", "delete the saved type"),
+           ("datenschutz", "what I store"), ("hilfe", "all commands")],
 }
 
 
 def befehle_liste(sprache):
     """(Befehl, Kurztext) fuer das Telegram-Befehlsmenue."""
     return BEFEHLE.get(sprache, BEFEHLE["de"])
-TEXTE["de"]["ui"]["laenge_mini"] = "Ganz kurz · 12 Fragen"
+TEXTE["de"]["ui"]["laenge_mini"] = "Ganz kurz · 16 Fragen"
 TEXTE["de"]["ui"]["zurueck_frage"] = "◀ Eine Frage zurück"
-TEXTE["ru"]["ui"]["laenge_mini"] = "Совсем коротко · 12 вопросов"
+TEXTE["ru"]["ui"]["laenge_mini"] = "Совсем коротко · 16 вопросов"
 TEXTE["ru"]["ui"]["zurueck_frage"] = "◀ Назад на вопрос"
-TEXTE["uk"]["ui"]["laenge_mini"] = "Дуже коротко · 12 питань"
+TEXTE["uk"]["ui"]["laenge_mini"] = "Дуже коротко · 16 питань"
 TEXTE["uk"]["ui"]["zurueck_frage"] = "◀ Назад до питання"
-TEXTE["en"]["ui"]["laenge_mini"] = "Very short · 12 questions"
+TEXTE["en"]["ui"]["laenge_mini"] = "Very short · 16 questions"
 TEXTE["en"]["ui"]["zurueck_frage"] = "◀ One question back"
+TEXTE["de"]["ui"]["achsen_paar"] = "Eure Achsen"
+TEXTE["de"]["ui"]["kein_dual_kurz"] = "Kein Dual, kein Konflikt"
+TEXTE["ru"]["ui"]["achsen_paar"] = "Ваши оси"
+TEXTE["ru"]["ui"]["kein_dual_kurz"] = "Ни дуал, ни конфликт"
+TEXTE["uk"]["ui"]["achsen_paar"] = "Ваші осі"
+TEXTE["uk"]["ui"]["kein_dual_kurz"] = "Ні дуал, ні конфлікт"
+TEXTE["en"]["ui"]["achsen_paar"] = "Your axes"
+TEXTE["en"]["ui"]["kein_dual_kurz"] = "No dual, no conflict"
+TEXTE["de"]["ui"]["karte_info"] = "Quadra {quadra} · Dual {dual} · Konflikt {konflikt}"
+TEXTE["ru"]["ui"]["karte_info"] = "Квадра {quadra} · Дуал {dual} · Конфликт {konflikt}"
+TEXTE["uk"]["ui"]["karte_info"] = "Квадра {quadra} · Дуал {dual} · Конфлікт {konflikt}"
+TEXTE["en"]["ui"]["karte_info"] = "Quadra {quadra} · Dual {dual} · Conflict {konflikt}"
+
+TEXTE["de"]["ui"]["laenger_genauer"] = ("Für ein klareres Bild lohnt sich die lange Version: "
+                                        "/laenge, dann \"Genau · 48 Fragen\".")
+TEXTE["ru"]["ui"]["laenger_genauer"] = ("Для более ясной картины стоит взять подробную версию: "
+                                        "/laenge, затем \"Подробно · 48 вопросов\".")
+TEXTE["uk"]["ui"]["laenger_genauer"] = ("Для яснішої картини варто взяти докладну версію: "
+                                        "/laenge, потім \"Докладно · 48 питань\".")
+TEXTE["en"]["ui"]["laenger_genauer"] = ("For a clearer picture the long version is worth it: "
+                                        "/laenge, then \"Thorough · 48 questions\".")
+
+TEXTE["de"]["ui"]["datenschutz"] = (
+    "Was ich speichere:\n"
+    "• deinen Typ – damit /dual und /heute ihn kennen\n"
+    "• deine Sprache und die gewählte Länge – damit /start nicht jedes Mal fragt\n"
+    "• deine Einladungs-Codes (30 Tage) mit deiner Telegram-Nummer, deinem Typ und "
+    "deiner Sprache, damit ich erkenne, wer eingeladen hat\n"
+    "• anonyme Zähler: wie viele Tests gestartet und abgeschlossen wurden, welche Typen, "
+    "wie viele Einladungslinks erzeugt wurden, wie oft \"passt\" oder \"passt nicht\" – "
+    "ohne Namen, ohne Nummern\n\n"
+    "Was ich nicht speichere: deine Antworten, deinen Namen, deine Chats. Die Antworten "
+    "liegen nur im Arbeitsspeicher und sind nach dem Ergebnis weg.\n\n"
+    "Alles löschen: /vergessen.\n"
+    "Betreiber: Waldemar Wittenberg."
+)
+TEXTE["ru"]["ui"]["datenschutz"] = (
+    "Что я храню:\n"
+    "• твой тип — чтобы /dual и /heute его знали\n"
+    "• язык и выбранную длину — чтобы /start не спрашивал каждый раз\n"
+    "• твои коды приглашений (30 дней) вместе с твоим номером Telegram, типом и "
+    "языком — чтобы знать, кто пригласил\n"
+    "• анонимные счётчики: сколько тестов начато и завершено, какие типы, сколько "
+    "создано ссылок-приглашений, как часто \"подходит\" или \"не подходит\" — без имён "
+    "и номеров\n\n"
+    "Чего я не храню: твои ответы, имя, переписку. Ответы лежат только в памяти и "
+    "исчезают после результата.\n\n"
+    "Удалить всё: /vergessen.\n"
+    "Владелец: Waldemar Wittenberg."
+)
+TEXTE["uk"]["ui"]["datenschutz"] = (
+    "Що я зберігаю:\n"
+    "• твій тип — щоб /dual і /heute його знали\n"
+    "• мову й вибрану довжину — щоб /start не питав щоразу\n"
+    "• твої коди запрошень (30 днів) разом із твоїм номером Telegram, типом і "
+    "мовою — щоб знати, хто запросив\n"
+    "• анонімні лічильники: скільки тестів розпочато й завершено, які типи, скільки "
+    "створено посилань-запрошень, як часто \"підходить\" чи \"не підходить\" — без імен "
+    "і номерів\n\n"
+    "Чого я не зберігаю: твої відповіді, ім'я, листування. Відповіді лежать лише в "
+    "пам'яті й зникають після результату.\n\n"
+    "Видалити все: /vergessen.\n"
+    "Власник: Waldemar Wittenberg."
+)
+# Die beiden Pole jeder Achse als Wort, damit auf der Karte klar ist, welche
+# Seite wofuer steht. Reihenfolge: erster Buchstabe, zweiter Buchstabe.
+POLE = {
+    "de": {"EI": ("Extravertiert", "Introvertiert"),
+           "NS": ("Intuitiv", "Sensorisch"),
+           "TF": ("Denkend", "Fühlend"),
+           "JP": ("Rational", "Irrational")},
+    "ru": {"EI": ("Экстраверсия", "Интроверсия"),
+           "NS": ("Интуиция", "Сенсорика"),
+           "TF": ("Логика", "Этика"),
+           "JP": ("Рациональность", "Иррациональность")},
+    "uk": {"EI": ("Екстраверсія", "Інтроверсія"),
+           "NS": ("Інтуїція", "Сенсорика"),
+           "TF": ("Логіка", "Етика"),
+           "JP": ("Раціональність", "Ірраціональність")},
+    "en": {"EI": ("Extraverted", "Introverted"),
+           "NS": ("Intuitive", "Sensing"),
+           "TF": ("Thinking", "Feeling"),
+           "JP": ("Rational", "Irrational")},
+}
+
+
+def pole(sprache, achse):
+    """(linkes Wort, rechtes Wort) fuer eine Achse."""
+    return POLE.get(sprache, POLE["de"]).get(achse, (achse, ""))
+
+
+def disclaimer_kurz(sprache="de"):
+    """Einzeiliger Hinweis fuer die Karten (statt zwei Zeilen)."""
+    return "%s %s" % (ui(sprache, "karte_disclaimer_1"), ui(sprache, "karte_disclaimer_2"))
+
+
+TEXTE["de"]["ui"]["zaehler_text"] = (
+    "Zähler jetzt: gestartet {starts}, abgeschlossen {gesamt}, Einladungslinks "
+    "{einladungen}. Auf null setzen?"
+)
+TEXTE["de"]["ui"]["zaehler_ja"] = "Ja, auf null"
+TEXTE["de"]["ui"]["zaehler_nein"] = "Nein"
+TEXTE["de"]["ui"]["zaehler_fertig"] = (
+    "Zähler stehen auf null: gestartet, abgeschlossen, Einladungen, Typ-Verteilung "
+    "und diese Woche. Die Bewertungen (Passt / Passt nicht) habe ich gelassen."
+)
+TEXTE["de"]["ui"]["zaehler_abgebrochen"] = "Nichts geändert."
+
+TEXTE["ru"]["ui"]["zaehler_text"] = (
+    "Счётчики сейчас: начато {starts}, завершено {gesamt}, ссылок-приглашений "
+    "{einladungen}. Обнулить?"
+)
+TEXTE["ru"]["ui"]["zaehler_ja"] = "Да, обнулить"
+TEXTE["ru"]["ui"]["zaehler_nein"] = "Нет"
+TEXTE["ru"]["ui"]["zaehler_fertig"] = (
+    "Счётчики обнулены: начато, завершено, приглашения, распределение типов и эта "
+    "неделя. Оценки («похоже / не похоже») я оставил."
+)
+TEXTE["ru"]["ui"]["zaehler_abgebrochen"] = "Ничего не изменено."
+
+TEXTE["uk"]["ui"]["zaehler_text"] = (
+    "Лічильники зараз: розпочато {starts}, завершено {gesamt}, посилань-запрошень "
+    "{einladungen}. Обнулити?"
+)
+TEXTE["uk"]["ui"]["zaehler_ja"] = "Так, обнулити"
+TEXTE["uk"]["ui"]["zaehler_nein"] = "Ні"
+TEXTE["uk"]["ui"]["zaehler_fertig"] = (
+    "Лічильники обнулено: розпочато, завершено, запрошення, розподіл типів і цей "
+    "тиждень. Оцінки («схоже / не схоже») я залишив."
+)
+TEXTE["uk"]["ui"]["zaehler_abgebrochen"] = "Нічого не змінено."
+
+TEXTE["en"]["ui"]["zaehler_text"] = (
+    "Counters now: started {starts}, completed {gesamt}, invite links {einladungen}. "
+    "Set them to zero?"
+)
+TEXTE["en"]["ui"]["zaehler_ja"] = "Yes, set to zero"
+TEXTE["en"]["ui"]["zaehler_nein"] = "No"
+TEXTE["en"]["ui"]["zaehler_fertig"] = (
+    "Counters are at zero: started, completed, invitations, type distribution and "
+    "this week. I left the ratings (fits / does not fit) alone."
+)
+TEXTE["en"]["ui"]["zaehler_abgebrochen"] = "Nothing changed."
+
+TEXTE["de"]["ui"]["datenschutz_kontakt"] = "Kontakt: {mail}"
+TEXTE["ru"]["ui"]["datenschutz_kontakt"] = "Контакт: {mail}"
+TEXTE["uk"]["ui"]["datenschutz_kontakt"] = "Контакт: {mail}"
+TEXTE["en"]["ui"]["datenschutz_kontakt"] = "Contact: {mail}"
+
+TEXTE["de"]["ui"]["karte_schwaechen"] = "SCHWÄCHEN"
+TEXTE["ru"]["ui"]["karte_schwaechen"] = "СЛАБЫЕ СТОРОНЫ"
+TEXTE["uk"]["ui"]["karte_schwaechen"] = "СЛАБКІ СТОРОНИ"
+TEXTE["en"]["ui"]["karte_schwaechen"] = "WEAKNESSES"
+
+TEXTE["de"]["ui"]["nachfrage"] = ("Eine Achse ist noch ausgeglichen. Eine Nachfrage dazu, "
+                                     "damit ich nicht raten muss:")
+TEXTE["ru"]["ui"]["nachfrage"] = ("Одна ось всё ещё уравновешена. Ещё один вопрос, чтобы мне "
+                                  "не пришлось угадывать:")
+TEXTE["uk"]["ui"]["nachfrage"] = ("Одна вісь усе ще врівноважена. Ще одне питання, щоб мені "
+                                  "не довелося вгадувати:")
+TEXTE["en"]["ui"]["nachfrage"] = ("One axis is still balanced. One more question so I do not "
+                                  "have to guess:")
+
+TEXTE["de"]["ui"]["kippe"] = ("Bei {achse} heben sich deine Antworten auf: Es könnten {eins} "
+                              "oder {zwei} sein. Beide sind möglich.")
+TEXTE["ru"]["ui"]["kippe"] = ("По оси {achse} твои ответы уравновешивают друг друга: возможны "
+                              "{eins} или {zwei}. Оба варианта возможны.")
+TEXTE["uk"]["ui"]["kippe"] = ("По осі {achse} твої відповіді врівноважують одна одну: можливі "
+                              "{eins} або {zwei}. Обидва варіанти можливі.")
+TEXTE["en"]["ui"]["kippe"] = ("On {achse} your answers cancel out: it could be {eins} or "
+                              "{zwei}. Both are possible.")
+
+TEXTE["de"]["ui"]["kippe_mehrere"] = ("Auf {anzahl} Achsen heben sich deine Antworten auf. "
+                                      "Der Typ ist ein Grenzfall, nicht eindeutig.")
+TEXTE["ru"]["ui"]["kippe_mehrere"] = ("По {anzahl} осям твои ответы уравновешивают друг друга. "
+                                      "Тип пограничный, не однозначный.")
+TEXTE["uk"]["ui"]["kippe_mehrere"] = ("По {anzahl} осях твої відповіді врівноважують одна одну. "
+                                      "Тип межовий, не однозначний.")
+TEXTE["en"]["ui"]["kippe_mehrere"] = ("On {anzahl} axes your answers cancel out. The type is a "
+                                      "borderline case, not clear-cut.")
+
+TEXTE["en"]["ui"]["datenschutz"] = (
+    "What I store:\n"
+    "• your type – so /dual and /heute know it\n"
+    "• your language and the length you picked – so /start does not ask every time\n"
+    "• your invitation codes (30 days) together with your Telegram number, your type "
+    "and your language – so I know who invited you\n"
+    "• anonymous counters: how many tests were started and completed, which types, how "
+    "many invite links were created, how often \"fits\" or \"does not fit\" – no names, "
+    "no numbers\n\n"
+    "What I do not store: your answers, your name, your chats. The answers live only in "
+    "memory and are gone after the result.\n\n"
+    "Delete everything: /vergessen.\n"
+    "Operator: Waldemar Wittenberg."
+)
+
+def build_unklar_text(sprache="de"):
+    """Ergebnis, wenn sich alle vier Achsen aufheben: lieber nichts behaupten."""
+    texte = {
+        "de": (
+            "<b>Kein eindeutiges Ergebnis</b>\n\n"
+            "Deine Antworten heben sich auf allen vier Achsen auf: überall gleich "
+            "viel Zustimmung wie Ablehnung, oder überall \"Weiß nicht\".\n\n"
+            "Daraus lässt sich kein Typ ableiten, und ich rate hier nicht. Zwei "
+            "Wege: /erneut und bei den Fragen, die du beantworten kannst, "
+            "entschieden antworten, oder die längere Variante mit 48 Fragen "
+            "nehmen, die trennt feiner.\n\n"
+            "<i>Nur zur Unterhaltung und Selbstreflexion. Keine Diagnose.</i>"
+        ),
+        "ru": (
+            "<b>Однозначного результата нет</b>\n\n"
+            "Твои ответы уравновешивают друг друга по всем четырём осям: везде "
+            "одинаково согласия и несогласия, либо везде «Не знаю».\n\n"
+            "Из этого нельзя вывести тип, и я не буду угадывать. Два пути: "
+            "/erneut и отвечать решительнее там, где можешь, или выбрать длинный "
+            "вариант с 48 вопросами — он разделяет точнее.\n\n"
+            "<i>Только для развлечения и саморефлексии. Не диагноз.</i>"
+        ),
+        "uk": (
+            "<b>Однозначного результату немає</b>\n\n"
+            "Твої відповіді врівноважують одна одну за всіма чотирма осями: "
+            "усюди однаково згоди й незгоди, або усюди «Не знаю».\n\n"
+            "З цього не можна вивести тип, і я не буду вгадувати. Два шляхи: "
+            "/erneut і відповідати рішучіше там, де можеш, або обрати довгий "
+            "варіант із 48 питаннями — він розділяє точніше.\n\n"
+            "<i>Лише для розваги та самопізнання. Не діагноз.</i>"
+        ),
+        "en": (
+            "<b>No clear result</b>\n\n"
+            "Your answers cancel each other out on all four axes: equal agreement "
+            "and disagreement everywhere, or \"Not sure\" everywhere.\n\n"
+            "No type can be derived from that, and I won't guess. Two ways: "
+            "/erneut and answer decisively where you can, or take the longer "
+            "version with 48 questions, which separates more finely.\n\n"
+            "<i>For entertainment and self-reflection only. Not a diagnosis.</i>"
+        ),
+    }
+    return texte.get(sprache, texte["de"])
+def build_unklar_teil(sprache="de", offene=()):
+    """Kein Typ, wenn zwei oder mehr Achsen offen sind (statt zu raten)."""
+    namen = []
+    for achse in offene:
+        for name, erster, zweiter in sozionik.AXES:
+            if name == achse:
+                namen.append("%s/%s" % (erster, zweiter))
+    return ui(sprache, "unklar_teil", achsen=", ".join(namen))
+
+
+TEXTE["de"]["ui"]["unklar_teil"] = (
+    "<b>Kein eindeutiges Ergebnis</b>\n\n"
+    "Auf {achsen} heben sich deine Antworten auf. Damit wären mehrere Typen "
+    "möglich – ich nenne keinen, statt zu raten.\n\n"
+    "Zwei Wege: /erneut und bei den Fragen, die du beantworten kannst, "
+    "entschieden antworten, oder die längere Variante mit 48 Fragen nehmen, "
+    "die trennt feiner.\n\n"
+    "<i>Nur zur Unterhaltung und Selbstreflexion. Keine Diagnose.</i>"
+)
+TEXTE["ru"]["ui"]["unklar_teil"] = (
+    "<b>Однозначного результата нет</b>\n\n"
+    "По осям {achsen} твои ответы уравновешивают друг друга. Тогда возможны "
+    "несколько типов — я не называю один вместо угадывания.\n\n"
+    "Два пути: /erneut и отвечать решительнее там, где можешь, или выбрать "
+    "длинный вариант с 48 вопросами — он разделяет точнее.\n\n"
+    "<i>Только для развлечения и саморефлексии. Не диагноз.</i>"
+)
+TEXTE["uk"]["ui"]["unklar_teil"] = (
+    "<b>Однозначного результату немає</b>\n\n"
+    "По осях {achsen} твої відповіді врівноважують одна одну. Тоді можливі "
+    "кілька типів — я не називаю один замість вгадування.\n\n"
+    "Два шляхи: /erneut і відповідати рішучіше там, де можеш, або обрати "
+    "довгий варіант із 48 питаннями — він розділяє точніше.\n\n"
+    "<i>Лише для розваги та самопізнання. Не діагноз.</i>"
+)
+TEXTE["en"]["ui"]["unklar_teil"] = (
+    "<b>No clear result</b>\n\n"
+    "On {achsen} your answers cancel each other out. That leaves several "
+    "possible types – I name none of them instead of guessing.\n\n"
+    "Two ways: /erneut and answer decisively where you can, or take the longer "
+    "version with 48 questions, which separates more finely.\n\n"
+    "<i>For entertainment and self-reflection only. Not a diagnosis.</i>"
+)
+
+TEXTE["de"]["ui"]["alter_lauf"] = "Dieser Knopf gehört zu einem alten Durchlauf. Der aktuelle Lauf steht weiter unten."
+TEXTE["ru"]["ui"]["alter_lauf"] = "Эта кнопка из старого прохода. Актуальный проход ниже."
+TEXTE["uk"]["ui"]["alter_lauf"] = "Ця кнопка зі старого проходу. Актуальний прохід нижче."
+TEXTE["en"]["ui"]["alter_lauf"] = "That button belongs to an old run. The current run is further down."

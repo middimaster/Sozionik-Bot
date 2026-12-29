@@ -280,6 +280,8 @@ def evaluate(answers, fragen=None):
         elif wert * richtung < 0:
             stimmen[achse] -= 1
 
+    neutral = sum(1 for wert in answers.values() if wert == 0)
+
     letters = []
     detail = {}
     for achse, erster, zweiter in AXES:
@@ -308,7 +310,34 @@ def evaluate(answers, fragen=None):
     schluessel = "".join(letters)
     detail["schluessel"] = schluessel
     detail["anzahl"] = len(answers)
+    detail["neutral"] = neutral
     return TYP_NAMEN[schluessel], detail
+
+
+def offene_achsen(detail):
+    """Achsen, auf denen sich die Antworten genau aufheben (|Mittel| < 0,05)."""
+    return [achse for achse, _, _ in AXES
+            if abs(detail.get(achse, {}).get("mittel", 0.0)) < 0.05]
+
+
+def zusatzfrage(fragen, achse, zufall=None):
+    """Eine noch nicht gestellte Frage fuer diese Achse, oder None."""
+    zufall = zufall or random
+    offen = [i for i, frage in enumerate(QUESTIONS)
+             if frage[1] == achse and i not in fragen]
+    return zufall.choice(offen) if offen else None
+
+
+def kipptyp(code, achse):
+    """Welcher Typ bei einer offenen Achse stattdessen herauskäme."""
+    namen = [name for name, _, _ in AXES]
+    if achse not in namen or code not in TYPES:
+        return None
+    stelle = namen.index(achse)
+    buchstaben = achsen(code)
+    _, erster, zweiter = AXES[stelle]
+    buchstaben[stelle] = zweiter if buchstaben[stelle] == erster else erster
+    return TYP_NAMEN.get("".join(buchstaben))
 
 
 def build_result_text(code, detail, anzahl=None):

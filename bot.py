@@ -4,13 +4,17 @@ Starten:
     TELEGRAM_BOT_TOKEN=123456:ABC... python3 bot.py
 
 Der Token steht NUR in der Umgebungsvariable, nie im Code.
-Es gibt keine Datenbank und keine Dateien: Antworten und der eigene Typ
-liegen nur im Arbeitsspeicher der laufenden Sitzung und sind nach einem
-Neustart weg.
+Antworten liegen nur im Arbeitsspeicher der laufenden Sitzung und sind nach
+einem Neustart weg. Freiwillig (wenn UPSTASH_REDIS_REST_URL und
+UPSTASH_REDIS_REST_TOKEN gesetzt sind) merkt sich der Bot in einer kleinen
+Redis-Datenbank bei Upstash: den eigenen Typ, die Sprache, die Laenge, die
+Einladungs-Codes und anonyme Zaehler. Ohne diese Variablen laeuft alles
+andere genauso, nur ohne Erinnerung.
 """
 
 import asyncio
 import datetime
+import functools
 import io
 import json
 import logging
@@ -64,6 +68,35 @@ def begruessung(sprache, pro_achse=None):
     )
 
 
+# Bei concurrent_updates(4) koennen zwei Klicks desselben Nutzers gleichzeitig
+# ankommen. Ein Schloss pro Nutzer haelt sie in der Reihenfolge, in der sie
+# kamen, damit sich Antwort, Frage und /erneut nicht in die Quere kommen.
+_SPERREN = {}
+
+
+def _nutzer_sperre(kennung):
+    schloss = _SPERREN.get(kennung)
+    if schloss is None:
+        if len(_SPERREN) > 5000:
+            _SPERREN.clear()
+        schloss = asyncio.Lock()
+        _SPERREN[kennung] = schloss
+    return schloss
+
+
+def mit_sperre(funktion):
+    """Handler nacheinander pro Nutzer ausfuehren."""
+    @functools.wraps(funktion)
+    async def huelle(update, context):
+        nutzer = getattr(update, "effective_user", None)
+        kennung = getattr(nutzer, "id", None)
+        if kennung is None:
+            return await funktion(update, context)
+        async with _nutzer_sperre(kennung):
+            return await funktion(update, context)
+    return huelle
+
+
 def sprache_von(context):
     """Gewaehlte Sprache der Sitzung, sonst Deutsch."""
     return context.user_data.get("sprache") or "de"
@@ -111,6 +144,16 @@ def upstash(befehle):
     return [eintrag.get("result") if isinstance(eintrag, dict) else None for eintrag in inhalt]
 
 
+def zaehlen(schluessel):
+    """Einen anonymen Zaehler um eins erhoehen. Keine Namen, keine Nummern."""
+    if not statistik_eingerichtet():
+        return
+    try:
+        upstash([["INCR", schluessel]])
+    except Exception as fehler:
+        log.warning("Zaehler %s nicht geschrieben: %s", schluessel, fehler)
+
+
 def statistik_schreiben(code):
     """Zählt einen abgeschlossenen Test: Typ, Gesamtzahl, Kalenderwoche. Sonst nichts."""
     if not statistik_eingerichtet():
@@ -125,11 +168,31 @@ def statistik_schreiben(code):
         log.warning("Statistik nicht geschrieben: %s", fehler)
 
 
+def zaehler_null():
+    """Die Trichter-Zaehler auf null setzen. Bewertungen bleiben."""
+    if not statistik_eingerichtet():
+        return False
+    try:
+        upstash([
+            ["DEL", "sozionik:gesamt"],
+            ["DEL", "sozionik:starts"],
+            ["DEL", "sozionik:einladungen_gesamt"],
+            ["DEL", "sozionik:woche:" + kalenderwoche()],
+            ["DEL", "sozionik:typen"],
+        ])
+        return True
+    except Exception as fehler:
+        log.warning("Zaehler nicht zurueckgesetzt: %s", fehler)
+        return False
+
+
 def statistik_lesen():
-    gesamt, woche, typen = upstash([
+    gesamt, woche, typen, starts, einladungen = upstash([
         ["GET", "sozionik:gesamt"],
         ["GET", "sozionik:woche:" + kalenderwoche()],
         ["HGETALL", "sozionik:typen"],
+        ["GET", "sozionik:starts"],
+        ["GET", "sozionik:einladungen_gesamt"],
     ])
     verteilung = {}
     if isinstance(typen, dict):
@@ -137,24 +200,73 @@ def statistik_lesen():
     elif isinstance(typen, list):
         for i in range(0, len(typen) - 1, 2):
             verteilung[str(typen[i])] = int(typen[i + 1])
-    return int(gesamt or 0), int(woche or 0), verteilung
+    return (int(gesamt or 0), int(woche or 0), verteilung,
+            int(starts or 0), int(einladungen or 0))
 
 
 BOT_LINK = "https://t.me/SozionikBot?start="
 
 
 def einladung_anlegen(user_id, typ, sprache):
-    """Kurzen Code erzeugen, der auf diesen Nutzer und seinen Typ zeigt."""
+    """Kurzen Code erzeugen, der auf diesen Nutzer und seinen Typ zeigt.
+
+    Ein Nutzer behaelt denselben Link: der vorhandene Code wird
+    wiederverwendet und nur aufgefrischt, statt bei jedem Tippen einen neuen
+    Schluessel anzulegen. Weniger Schluessel bei Upstash, und der Link, den
+    jemand schon weitergegeben hat, bleibt gueltig.
+    """
     if not statistik_eingerichtet():
         return None
-    code = secrets.token_urlsafe(6).replace("=", "").replace("/", "_")[:10]
+    aktuell = "sozionik:einladung_aktuell:%s" % user_id
+    try:
+        vorhanden = upstash([["GET", aktuell]])[0]
+    except Exception as fehler:
+        log.warning("Einladung nicht gelesen: %s", fehler)
+        vorhanden = None
+    code = None
+    if isinstance(vorhanden, str) and re.fullmatch(r"[A-Za-z0-9_-]{4,32}", vorhanden):
+        code = vorhanden
+    neu = not code
+    if not code:
+        code = secrets.token_urlsafe(6).replace("=", "").replace("/", "_")[:10]
+    sammlung = "sozionik:einladungen:%s" % user_id
     try:
         upstash([["SET", "sozionik:einladung:" + code,
-                  "%s|%s|%s" % (user_id, typ, sprache), "EX", str(30 * 24 * 3600)]])
+                  "%s|%s|%s" % (user_id, typ, sprache), "EX", str(30 * 24 * 3600)],
+                 ["SADD", sammlung, code],
+                 ["EXPIRE", sammlung, str(30 * 24 * 3600)],
+                 ["SET", aktuell, code, "EX", str(30 * 24 * 3600)]])
+        if neu:
+            # Anonymer Zaehler: wie viele Einladungslinks erzeugt werden.
+            zaehlen("sozionik:einladungen_gesamt")
         return code
     except Exception as fehler:
         log.warning("Einladung nicht gespeichert: %s", fehler)
         return None
+
+
+def einladungen_loeschen(user_id):
+    """Alle Einladungs-Codes eines Nutzers entfernen (fuer /vergessen)."""
+    if not statistik_eingerichtet():
+        return 0
+    sammlung = "sozionik:einladungen:%s" % user_id
+    try:
+        antwort = upstash([["SMEMBERS", sammlung]])
+    except Exception as fehler:
+        log.warning("Einladungen nicht gelesen: %s", fehler)
+        return 0
+    codes = antwort[0] if antwort else []
+    if not isinstance(codes, list):
+        codes = []
+    befehle = [["DEL", "sozionik:einladung:%s" % code] for code in codes]
+    befehle.append(["DEL", "sozionik:einladung_aktuell:%s" % user_id])
+    befehle.append(["DEL", sammlung])
+    try:
+        upstash(befehle)
+    except Exception as fehler:
+        log.warning("Einladungen nicht geloescht: %s", fehler)
+        return 0
+    return len(codes)
 
 
 def einladung_lesen(code):
@@ -257,7 +369,7 @@ def profil_lesen(user_id):
         ergebnis["sprache"] = daten["sprache"]
     try:
         laenge = int(daten.get("laenge", ""))
-        if laenge in (3, 6, 12):
+        if laenge in (4, 6, 12):
             ergebnis["pro_achse"] = laenge
     except (TypeError, ValueError):
         pass
@@ -335,15 +447,21 @@ async def stats(update, context):
         )
         return
     try:
-        gesamt, woche, verteilung = await asyncio.to_thread(statistik_lesen)
+        gesamt, woche, verteilung, starts, einladungen = await asyncio.to_thread(
+            statistik_lesen)
     except Exception as fehler:
         log.warning("Statistik nicht gelesen: %s", fehler)
         await update.effective_message.reply_text(texte.ui(sprache, "stats_fehler"))
         return
 
+    quote = ""
+    if starts:
+        quote = " (%d %%)" % int(round(100.0 * gesamt / starts))
     zeilen = [
         "<b>%s</b>" % texte.ui(sprache, "stats_titel"),
-        texte.ui(sprache, "stats_gesamt", anzahl=gesamt),
+        texte.ui(sprache, "stats_gestartet", anzahl=starts),
+        texte.ui(sprache, "stats_abgeschlossen", anzahl=gesamt, quote=quote),
+        texte.ui(sprache, "stats_einladungen", anzahl=einladungen),
         texte.ui(sprache, "stats_woche", kw=kalenderwoche().split("-W")[1], anzahl=woche),
         "",
     ]
@@ -359,6 +477,9 @@ async def stats(update, context):
     except Exception:
         rueckmeldungen = {}
     if rueckmeldungen:
+        ja_gesamt = sum(paar[0] for paar in rueckmeldungen.values())
+        nein_gesamt = sum(paar[1] for paar in rueckmeldungen.values())
+        zeilen.append(texte.ui(sprache, "stats_bewertungen", ja=ja_gesamt, nein=nein_gesamt))
         zeilen += ["", "<b>%s</b>" % texte.ui(sprache, "stats_feedback")]
         sortiert = sorted(
             rueckmeldungen.items(),
@@ -436,49 +557,71 @@ def umbrechen(zeichner, text, schriftart, breite):
 def baue_karte(code, sprache="de"):
     """Baut die Teilen-Karte im Speicher und gibt JPEG-Bytes zurueck."""
     info = texte.kurzinfo(code, sprache)
+    farbe = quadra_farbe(code)
+    grund = grund_flaeche(farbe)
 
     tier = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
-    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
+    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), grund)
     karte.paste(tier.resize((KARTE_BREITE, KARTE_FOTO), Image.LANCZOS), (0, 0))
-    farbbalken(karte, KARTE_FOTO, quadra_farbe(code))
+    farbbalken(karte, KARTE_FOTO, farbe)
 
     zeichner = ImageDraw.Draw(karte)
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
-    zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True),
-                  fill=quadra_farbe(code))
+    y = KARTE_FOTO + 32
+    zeichner.text((KARTE_RAND, y), "SOZIONIK", font=assets.schrift(26, fett=True), fill=farbe)
 
+    y += 40
     rollenzeile = "%s · %s" % (info["code"], info["rolle"])
-    zeichner.text((KARTE_RAND, 800), rollenzeile,
-                  font=passende_schrift(zeichner, rollenzeile, 70, innen, fett=True), fill=INK)
+    rollenschrift = passende_schrift(zeichner, rollenzeile, 70, innen, fett=True)
+    zeichner.text((KARTE_RAND, y), rollenzeile, font=rollenschrift, fill=INK)
 
-    tierzeile = info["tier"]
-    zeichner.text((KARTE_RAND, 896), tierzeile,
-                  font=passende_schrift(zeichner, tierzeile, 48, innen), fill=INK)
+    y += int(rollenschrift.size * 1.25)
+    tier_schrift = passende_schrift(zeichner, info["tier"], 56, innen)
+    zeichner.text((KARTE_RAND, y), info["tier"], font=tier_schrift, fill=INK)
 
-    infozeile = "Quadra %s · Dual %s · Konflikt %s" % (
-        info["quadra"], info["dual"], info["konflikt"])
-    zeichner.text((KARTE_RAND, 962), infozeile,
+    y += int(tier_schrift.size * 1.3)
+    infozeile = texte.ui(sprache, "karte_info", quadra=info["quadra"],
+                         dual=info["dual"], konflikt=info["konflikt"])
+    zeichner.text((KARTE_RAND, y), infozeile,
                   font=passende_schrift(zeichner, infozeile, 28, innen), fill=GRAU)
 
-    zeichner.line([(KARTE_RAND, 1024), (KARTE_BREITE - KARTE_RAND, 1024)], fill=LINIE, width=2)
+    y += 52
+    zeichner.line([(KARTE_RAND, y), (KARTE_BREITE - KARTE_RAND, y)], fill=LINIE, width=2)
 
-    zeichner.text((KARTE_RAND, 1050), texte.ui(sprache, "karte_staerken"),
-                  font=assets.schrift(22, fett=True), fill=TEAL)
+    y += 16
+    zeichner.text((KARTE_RAND, y), texte.ui(sprache, "karte_staerken"),
+                  font=assets.schrift(21, fett=True), fill=TEAL)
+    y += 32
     staerken_schrift = assets.schrift(32)
-    y = 1084
-    for zeile in umbrechen(zeichner, info["staerken"], staerken_schrift, innen)[:3]:
+    for zeile in umbrechen(zeichner, info["staerken"], staerken_schrift, innen)[:2]:
         zeichner.text((KARTE_RAND, y), zeile, font=staerken_schrift, fill=INK)
         y += 42
 
-    zeichner.line([(KARTE_RAND, 1226), (KARTE_BREITE - KARTE_RAND, 1226)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 1244), texte.ui(sprache, "karte_disclaimer_1"),
-                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_1"),
-                                        32, innen), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1288), texte.ui(sprache, "karte_disclaimer_2"),
-                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_2"),
-                                        32, innen), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot", font=assets.schrift(30, fett=True), fill=TEAL)
+    y += 14
+    zeichner.text((KARTE_RAND, y), texte.ui(sprache, "karte_schwaechen"),
+                  font=assets.schrift(21, fett=True), fill=TEAL)
+    y += 32
+    schwaechen_schrift = assets.schrift(28)
+    for zeile in umbrechen(zeichner, info["schwaechen"], schwaechen_schrift, innen)[:3]:
+        zeichner.text((KARTE_RAND, y), zeile, font=schwaechen_schrift, fill=INK)
+        y += 36
+
+    # Der typische Satz des Typs, wenn noch Platz ist.
+    y += 12
+    if y < 1230:
+        satz_schrift = assets.schrift(25)
+        typischer = info.get("satz") or texte.quadra(sprache, info["quadra"])
+        for zeile in umbrechen(zeichner, typischer, satz_schrift, innen)[:2]:
+            zeichner.text((KARTE_RAND, y), zeile, font=satz_schrift, fill=INK)
+            y += 34
+
+    zeichner.line([(KARTE_RAND, 1300), (KARTE_BREITE - KARTE_RAND, 1300)], fill=LINIE, width=2)
+    hinweis = texte.disclaimer_kurz(sprache)
+    zeichner.text((KARTE_RAND, 1312), hinweis,
+                  font=passende_schrift(zeichner, hinweis, 21, innen), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1358), "t.me/SozionikBot",
+                  font=assets.schrift(26, fett=True), fill=TEAL)
 
     puffer = io.BytesIO()
     karte.save(puffer, "JPEG", quality=90, optimize=True)
@@ -499,103 +642,141 @@ def farbbalken(karte, y, farbe, hoehe=12):
     zeichner.rectangle([0, y, KARTE_BREITE, y + hoehe], fill=farbe)
 
 
-def achsen_balken(zeichner, y, erster, zweiter, mittel, wort, farbe, innen):
-    """Eine Achse als gezeichneter Balken: Spur, Fuellung ab der Mitte, Wort."""
-    links = KARTE_RAND
-    spur_anfang, spur_ende = KARTE_RAND + 110, KARTE_RAND + 640
-    zeichner.text((links, y - 12), "%s/%s" % (erster, zweiter),
-                  font=assets.schrift(30, fett=True), fill=INK)
-    zeichner.rounded_rectangle([spur_anfang, y, spur_ende, y + 16], radius=8, fill=TRACK)
+def grund_flaeche(farbe, anteil=0.07):
+    """Kartenhintergrund: Sand, leicht in der Quadra-Farbe getoent."""
+    return tuple(int(rund + (ziel - rund) * anteil) for rund, ziel in zip(SAND, farbe))
+
+
+def achsen_balken(zeichner, y, achse, erster, zweiter, mittel, wort, farbe, innen,
+                  sprache="de"):
+    """Eine Achse als Balken, mit beiden Polen als Wort beschriftet.
+
+    Oben links und rechts ueber dem Balken steht, wofuer die Seiten stehen
+    (z.B. Extravertiert / Introvertiert), rechts daneben das Ergebnis.
+    """
+    spur_anfang, spur_ende = KARTE_RAND, KARTE_RAND + 540
+    links_wort, rechts_wort = texte.pole(sprache, achse)
+    klein = assets.schrift(23)
+    zeichner.text((spur_anfang, y), links_wort, font=klein, fill=GRAU)
+    breite = zeichner.textlength(rechts_wort, font=klein)
+    zeichner.text((spur_ende - breite, y), rechts_wort, font=klein, fill=GRAU)
+
+    balken = y + 36
+    zeichner.rounded_rectangle([spur_anfang, balken, spur_ende, balken + 16],
+                               radius=8, fill=TRACK)
     mitte = (spur_anfang + spur_ende) / 2.0
     anteil = max(-1.0, min(1.0, -mittel / 2.0))
     ende = mitte + anteil * (spur_ende - spur_anfang) / 2.0
     x0, x1 = sorted((mitte, ende))
     if x1 - x0 > 6:
-        # Fuellung etwas hoeher als die Spur, damit sie sich abhebt.
-        zeichner.rounded_rectangle([x0, y - 3, x1, y + 19], radius=10, fill=farbe)
+        zeichner.rounded_rectangle([x0, balken - 3, x1, balken + 19], radius=10, fill=farbe)
     else:
-        # Ausgeglichen: ein Punkt in der Mitte statt einer leeren Spur.
-        zeichner.ellipse([mitte - 11, y - 4, mitte + 11, y + 20], fill=farbe)
-    zeichner.text((spur_ende + 30, y - 11), wort,
-                  font=passende_schrift(zeichner, wort, 30, KARTE_BREITE - KARTE_RAND - spur_ende - 30),
+        zeichner.ellipse([mitte - 11, balken - 4, mitte + 11, balken + 20], fill=farbe)
+    zeichner.text((spur_ende + 26, balken - 9), wort,
+                  font=passende_schrift(zeichner, wort, 27,
+                                        KARTE_BREITE - KARTE_RAND - spur_ende - 26),
                   fill=GRAU)
 
 
 def baue_ergebnis_karte(code, detail, sprache="de"):
-    """Das Ergebnis als gestaltete Karte: Typ, Tier, Quadra und vier Achsen."""
+    """Das Ergebnis als gestaltete Karte: Typ, Tier, Quadra, Achsen, Schwaechen."""
     info = texte.kurzinfo(code, sprache)
     farbe = quadra_farbe(code)
+    grund = grund_flaeche(farbe)
     tier = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
 
-    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
-    karte.paste(tier.resize((KARTE_BREITE, 600), Image.LANCZOS), (0, 0))
-    farbbalken(karte, 600, farbe)
+    karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), grund)
+    karte.paste(tier.resize((KARTE_BREITE, 500), Image.LANCZOS), (0, 0))
+    farbbalken(karte, 500, farbe)
 
     zeichner = ImageDraw.Draw(karte)
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
-    zeichner.text((KARTE_RAND, 640), "SOZIONIK", font=assets.schrift(26, fett=True), fill=farbe)
+    zeichner.text((KARTE_RAND, 530), "SOZIONIK", font=assets.schrift(26, fett=True), fill=farbe)
 
     rollenzeile = "%s · %s" % (info["code"], info["rolle"])
-    zeichner.text((KARTE_RAND, 678), rollenzeile,
-                  font=passende_schrift(zeichner, rollenzeile, 76, innen, fett=True), fill=INK)
+    rollenschrift = passende_schrift(zeichner, rollenzeile, 72, innen, fett=True)
+    zeichner.text((KARTE_RAND, 566), rollenzeile, font=rollenschrift, fill=INK)
 
-    zeichner.text((KARTE_RAND, 782), info["tier"],
-                  font=passende_schrift(zeichner, info["tier"], 44, innen), fill=INK)
+    tier_schrift = passende_schrift(zeichner, info["tier"], 52, innen)
+    zeichner.text((KARTE_RAND, 660), info["tier"], font=tier_schrift, fill=INK)
 
-    infozeile = "Quadra %s · Dual %s · Konflikt %s" % (
-        info["quadra"], info["dual"], info["konflikt"])
-    zeichner.text((KARTE_RAND, 846), infozeile,
-                  font=passende_schrift(zeichner, infozeile, 28, innen), fill=GRAU)
+    infozeile = texte.ui(sprache, "karte_info", quadra=info["quadra"],
+                         dual=info["dual"], konflikt=info["konflikt"])
+    zeichner.text((KARTE_RAND, 726), infozeile,
+                  font=passende_schrift(zeichner, infozeile, 27, innen), fill=GRAU)
 
-    zeichner.line([(KARTE_RAND, 900), (KARTE_BREITE - KARTE_RAND, 900)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 918), texte.ui(sprache, "achsen").upper(),
-                  font=assets.schrift(22, fett=True), fill=TEAL)
+    zeichner.line([(KARTE_RAND, 772), (KARTE_BREITE - KARTE_RAND, 772)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 788), texte.ui(sprache, "achsen").upper(),
+                  font=assets.schrift(21, fett=True), fill=TEAL)
 
-    y = 966
+    y = 820
     for achse, erster, zweiter in sozionik.AXES:
         mittel = detail.get(achse, {}).get("mittel", 0)
-        wort = texte._staerke_wort(sprache, mittel, erster, zweiter)
-        achsen_balken(zeichner, y, erster, zweiter, mittel, wort, farbe, innen)
-        y += 78
+        wort = texte.intensitaet_wort(sprache, mittel)
+        achsen_balken(zeichner, y, achse, erster, zweiter, mittel, wort, farbe, innen,
+                      sprache=sprache)
+        y += 88
 
-    zeichner.line([(KARTE_RAND, 1258), (KARTE_BREITE - KARTE_RAND, 1258)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 1264), texte.ui(sprache, "karte_disclaimer_1"),
-                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_1"),
-                                        32, innen), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1306), texte.ui(sprache, "karte_disclaimer_2"),
-                  font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_2"),
-                                        32, innen), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1366), "t.me/SozionikBot",
-                  font=assets.schrift(28, fett=True), fill=TEAL)
+    zeichner.line([(KARTE_RAND, y + 6), (KARTE_BREITE - KARTE_RAND, y + 6)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, y + 22), texte.ui(sprache, "karte_schwaechen"),
+                  font=assets.schrift(21, fett=True), fill=TEAL)
+    schwaechen_schrift = assets.schrift(27)
+    y += 52
+    for zeile in umbrechen(zeichner, info["schwaechen"], schwaechen_schrift, innen)[:2]:
+        zeichner.text((KARTE_RAND, y), zeile, font=schwaechen_schrift, fill=INK)
+        y += 34
+
+    zeichner.line([(KARTE_RAND, 1300), (KARTE_BREITE - KARTE_RAND, 1300)], fill=LINIE, width=2)
+    hinweis = texte.disclaimer_kurz(sprache)
+    zeichner.text((KARTE_RAND, 1312), hinweis,
+                  font=passende_schrift(zeichner, hinweis, 21, innen), fill=GRAU)
+    zeichner.text((KARTE_RAND, 1358), "t.me/SozionikBot",
+                  font=assets.schrift(26, fett=True), fill=TEAL)
 
     puffer = io.BytesIO()
     karte.save(puffer, "JPEG", quality=90, optimize=True)
     return puffer.getvalue()
 
 
+def dual_karte_caption(a, b, sprache="de"):
+    """Kurze Bildunterschrift: Paar und Beziehung."""
+    info = sozionik.beziehung(a, b)
+    if info["dual"]:
+        etikett = texte.ui(sprache, "relation_dual")
+    elif info["konflikt"]:
+        etikett = texte.ui(sprache, "relation_konflikt")
+    elif info["gleich"]:
+        etikett = texte.ui(sprache, "relation_gleich")
+    else:
+        etikett = texte.ui(sprache, "kein_dual_kurz")
+    return "<b>%s + %s</b> \u00b7 %s" % (a, b, etikett)
+
 
 def baue_dual_karte(a, b, sprache="de"):
-    """Karte mit beiden Tieren und der Beziehung, zum Weiterleiten."""
+    """Dual-Check als Bild: beide Tiere, die Beziehung und die vier Achsen."""
     info = sozionik.beziehung(a, b)
+    typ_a = texte.typ(sprache, a)
+    typ_b = texte.typ(sprache, b)
+    farbe_a = quadra_farbe(a)
+    farbe_b = quadra_farbe(b)
+
     links = Image.open(io.BytesIO(assets.bild(a))).convert("RGB")
     rechts = Image.open(io.BytesIO(assets.bild(b))).convert("RGB")
     karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
     halb = KARTE_BREITE // 2
-    karte.paste(links.resize((halb, KARTE_FOTO), Image.LANCZOS), (0, 0))
-    karte.paste(rechts.resize((halb, KARTE_FOTO), Image.LANCZOS), (halb, 0))
-    farbbalken(karte, KARTE_FOTO, quadra_farbe(a))
+    karte.paste(links.resize((halb, 560), Image.LANCZOS), (0, 0))
+    karte.paste(rechts.resize((halb, 560), Image.LANCZOS), (halb, 0))
+    farbbalken(karte, 560, farbe_a)
 
     zeichner = ImageDraw.Draw(karte)
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
-    zeichner.text((KARTE_RAND, 758), "SOZIONIK", font=assets.schrift(26, fett=True),
-                  fill=quadra_farbe(a))
+    zeichner.text((KARTE_RAND, 606), "SOZIONIK", font=assets.schrift(26, fett=True),
+                  fill=farbe_a)
 
-    typ_a = texte.typ(sprache, a)
-    typ_b = texte.typ(sprache, b)
     namenszeile = "%s %s + %s %s" % (a, typ_a["tier"], b, typ_b["tier"])
-    zeichner.text((KARTE_RAND, 798), namenszeile,
+    zeichner.text((KARTE_RAND, 646), namenszeile,
                   font=passende_schrift(zeichner, namenszeile, 46, innen, fett=True), fill=INK)
 
     if info["dual"]:
@@ -606,38 +787,73 @@ def baue_dual_karte(a, b, sprache="de"):
         etikett = texte.ui(sprache, "relation_gleich")
     else:
         etikett = ""
-    if etikett:
-        zeichner.text((KARTE_RAND, 872), etikett,
-                      font=assets.schrift(56, fett=True), fill=TEAL)
+    if not etikett:
+        # Auch ohne besondere Beziehung steht hier etwas, sonst wirkt die Karte leer.
+        etikett = texte.ui(sprache, "kein_dual_kurz")
+        zeichner.text((KARTE_RAND, 732), etikett,
+                      font=passende_schrift(zeichner, etikett, 44, innen, fett=True), fill=TEAL)
+    else:
+        zeichner.text((KARTE_RAND, 726), etikett,
+                      font=passende_schrift(zeichner, etikett, 56, innen, fett=True), fill=TEAL)
 
     rollenzeile = "%s - %s" % (typ_a["rolle"], typ_b["rolle"])
-    zeichner.text((KARTE_RAND, 950), rollenzeile,
-                  font=passende_schrift(zeichner, rollenzeile, 32, innen), fill=GRAU)
+    zeichner.text((KARTE_RAND, 802), rollenzeile,
+                  font=passende_schrift(zeichner, rollenzeile, 30, innen), fill=GRAU)
 
-    zeichner.line([(KARTE_RAND, 1030), (KARTE_BREITE - KARTE_RAND, 1030)], fill=LINIE, width=2)
+    zeichner.line([(KARTE_RAND, 852), (KARTE_BREITE - KARTE_RAND, 852)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 872), texte.ui(sprache, "achsen_paar").upper(),
+                  font=assets.schrift(22, fett=True), fill=TEAL)
 
-    if info["dual"]:
-        satz = texte.TEXTE[sprache]["relation"]["dual"]
-    elif info["konflikt"]:
-        satz = texte.TEXTE[sprache]["relation"]["konflikt"]
-    elif info["gleich"]:
-        satz = texte.TEXTE[sprache]["relation"]["gleich"]
-    else:
-        satz = texte.ui(sprache, "kein_dual")
-    satz_schrift = assets.schrift(30)
-    y = 1060
-    for zeile in umbrechen(zeichner, satz, satz_schrift, innen)[:3]:
-        zeichner.text((KARTE_RAND, y), zeile, font=satz_schrift, fill=INK)
-        y += 42
+    # Legende rechts: ein Punkt je Person in ihrer Quadra-Farbe.
+    legende_y = 878
+    x = KARTE_BREITE - KARTE_RAND
+    # Wie auf den Achsen: erste Person voller Punkt, zweite als Ring.
+    for code, farbe, gefuellt in ((b, farbe_b, False), (a, farbe_a, True)):
+        breite = zeichner.textlength(code, font=assets.schrift(24, fett=True))
+        x -= breite
+        zeichner.text((x, legende_y), code, font=assets.schrift(24, fett=True), fill=farbe)
+        x -= 30
+        if gefuellt:
+            zeichner.ellipse([x, legende_y + 4, x + 16, legende_y + 20], fill=farbe)
+        else:
+            zeichner.ellipse([x, legende_y + 4, x + 16, legende_y + 20],
+                             fill=SAND, outline=farbe, width=3)
+        x -= 24
 
-    zeichner.line([(KARTE_RAND, 1226), (KARTE_BREITE - KARTE_RAND, 1226)], fill=LINIE, width=2)
-    zeichner.text((KARTE_RAND, 1244), texte.ui(sprache, "karte_disclaimer_1"),
+    spur_anfang, spur_ende = KARTE_RAND + 110, KARTE_RAND + 700
+    breite_spur = spur_ende - spur_anfang
+    buchstaben_a = sozionik.achsen(a)
+    buchstaben_b = sozionik.achsen(b)
+
+    y = 922
+    for achse, erster, zweiter in sozionik.AXES:
+        zeichner.text((KARTE_RAND, y - 12), "%s/%s" % (erster, zweiter),
+                      font=assets.schrift(30, fett=True), fill=INK)
+        zeichner.rounded_rectangle([spur_anfang, y, spur_ende, y + 16], radius=8, fill=TRACK)
+        stelle_a = buchstaben_a[[name for name, _, _ in sozionik.AXES].index(achse)]
+        stelle_b = buchstaben_b[[name for name, _, _ in sozionik.AXES].index(achse)]
+        # Erste Person: voller Punkt. Zweite Person: Ring. So bleibt es auch
+        # bei zwei gleichen Quadra-Farben unterscheidbar.
+        for buchstabe, farbe, versatz, gefuellt in ((stelle_a, farbe_a, 2, True),
+                                                    (stelle_b, farbe_b, 14, False)):
+            anteil = 0.12 if buchstabe == erster else 0.88
+            mx = spur_anfang + anteil * breite_spur
+            my = y + versatz
+            zeichner.ellipse([mx - 13, my - 13, mx + 13, my + 13], fill=SAND)
+            if gefuellt:
+                zeichner.ellipse([mx - 10, my - 10, mx + 10, my + 10], fill=farbe)
+            else:
+                zeichner.ellipse([mx - 10, my - 10, mx + 10, my + 10], fill=SAND, outline=farbe, width=4)
+        y += 68
+
+    zeichner.line([(KARTE_RAND, 1200), (KARTE_BREITE - KARTE_RAND, 1200)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 1218), texte.ui(sprache, "karte_disclaimer_1"),
                   font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_1"),
                                         32, innen), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1288), texte.ui(sprache, "karte_disclaimer_2"),
+    zeichner.text((KARTE_RAND, 1260), texte.ui(sprache, "karte_disclaimer_2"),
                   font=passende_schrift(zeichner, texte.ui(sprache, "karte_disclaimer_2"),
                                         32, innen), fill=GRAU)
-    zeichner.text((KARTE_RAND, 1352), "t.me/SozionikBot",
+    zeichner.text((KARTE_RAND, 1320), "t.me/SozionikBot",
                   font=assets.schrift(30, fett=True), fill=TEAL)
 
     puffer = io.BytesIO()
@@ -706,66 +922,74 @@ def cover_bild(sprache="de"):
 
 
 def baue_cover(sprache="de"):
-    """Titelbild fuer den ersten Start: Wortmarke, Versprechen, alle 16 Tiere."""
+    """Titelbild fuer den ersten Start: Wortmarke, Versprechen, alle 16 Tiere.
+
+    Die Tiere stehen als 4x4-Raster da: so sind sie doppelt so gross wie in
+    zwei Reihen zu acht, und die Leerflaechen verschwinden.
+    """
     karte = Image.new("RGB", (KARTE_BREITE, KARTE_HOEHE), SAND)
     zeichner = ImageDraw.Draw(karte)
     innen = KARTE_BREITE - 2 * KARTE_RAND
 
-    zeichner.text((KARTE_RAND, 96), "SOZIONIK", font=assets.schrift(30, fett=True), fill=TEAL)
-    zeichner.line([(KARTE_RAND, 152), (KARTE_BREITE - KARTE_RAND, 152)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 62), "SOZIONIK", font=assets.schrift(28, fett=True), fill=TEAL)
+    zeichner.line([(KARTE_RAND, 108), (KARTE_BREITE - KARTE_RAND, 108)], fill=LINIE, width=2)
 
     titel = texte.ui(sprache, "cover_titel")
-    titelschrift = passende_schrift(zeichner, "Dein Typ in", 96, innen, fett=True)
-    y = 210
-    for zeile in umbrechen(zeichner, titel, titelschrift, innen):
+    for groesse in (68, 60, 52, 46):
+        titelschrift = assets.schrift(groesse, fett=True)
+        zeilen = umbrechen(zeichner, titel, titelschrift, innen)
+        if len(zeilen) <= 2:
+            break
+    y = 130
+    for zeile in zeilen:
         zeichner.text((KARTE_RAND, y), zeile, font=titelschrift, fill=INK)
-        y += int(titelschrift.size * 1.15)
+        y += int(titelschrift.size * 1.12)
 
     unter = texte.ui(sprache, "cover_untertitel")
-    zeichner.text((KARTE_RAND, y + 26), unter,
-                  font=passende_schrift(zeichner, unter, 36, innen), fill=GRAU)
-
-    # Die 16 Tiere als Reihe: zwei Reihen zu acht, mittig im freien Feld.
-    kante = (innen - 7 * 10) // 8
-    feld_oben, feld_unten = 560, 1010
-    feld_hoehe = 2 * kante + 12
-    start_y = feld_oben + (feld_unten - feld_oben - feld_hoehe) // 2
-    for i, code in enumerate(sozionik.TYPES):
-        reihe, spalte = divmod(i, 8)
-        bild = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
-        bild = bild.resize((kante, kante), Image.LANCZOS)
-        x = KARTE_RAND + spalte * (kante + 10)
-        yy = start_y + reihe * (kante + 12)
-        karte.paste(bild, (x, yy))
+    zeichner.text((KARTE_RAND, y + 14), unter,
+                  font=passende_schrift(zeichner, unter, 30, innen), fill=GRAU)
 
     schritte = texte.ui(sprache, "cover_schritte")
-    zeichner.text((KARTE_RAND, 1090), schritte,
-                  font=passende_schrift(zeichner, schritte, 32, innen), fill=INK)
-    zeichner.line([(KARTE_RAND, 1160), (KARTE_BREITE - KARTE_RAND, 1160)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, y + 60), schritte,
+                  font=passende_schrift(zeichner, schritte, 24, innen), fill=GRAU)
 
-    schluss = "t.me/SozionikBot"
-    zeichner.text((KARTE_RAND, 1240), schluss, font=assets.schrift(34, fett=True), fill=TEAL)
-    hinweis = texte.disclaimer(sprache)
-    hinweisschrift = assets.schrift(26)
-    y = 1296
-    for zeile in umbrechen(zeichner, hinweis, hinweisschrift, innen)[:2]:
-        zeichner.text((KARTE_RAND, y), zeile, font=hinweisschrift, fill=GRAU)
-        y += 34
+    luecke = 14
+    kante = (innen - 3 * luecke) // 4
+    start_y = y + 104
+    for i, code in enumerate(sozionik.TYPES):
+        reihe, spalte = divmod(i, 4)
+        bild = Image.open(io.BytesIO(assets.bild(code))).convert("RGB")
+        bild = bild.resize((kante, kante), Image.LANCZOS)
+        x = KARTE_RAND + spalte * (kante + luecke)
+        yy = start_y + reihe * (kante + luecke)
+        karte.paste(bild, (x, yy))
+
+    zeichner.line([(KARTE_RAND, 1310), (KARTE_BREITE - KARTE_RAND, 1310)], fill=LINIE, width=2)
+    zeichner.text((KARTE_RAND, 1322), "t.me/SozionikBot",
+                  font=assets.schrift(26, fett=True), fill=TEAL)
+    hinweis = texte.disclaimer_kurz(sprache)
+    zeichner.text((KARTE_RAND, 1368), hinweis,
+                  font=passende_schrift(zeichner, hinweis, 20, innen), fill=GRAU)
 
     puffer = io.BytesIO()
     karte.save(puffer, "JPEG", quality=90, optimize=True)
     return puffer.getvalue()
 
 
-def antwort_tastatur(index, sprache="de"):
-    """Fuenf Antworten untereinander, ab der zweiten Frage mit Zurueck-Knopf."""
+
+def antwort_tastatur(index, sprache="de", lauf=""):
+    """Fuenf Antworten untereinander, ab der zweiten Frage mit Zurueck-Knopf.
+
+    Die Lauf-Kennung steckt in jedem Knopf. Damit sind Knoepfe aus einem alten
+    Durchlauf wertlos, statt heimlich eine neue Frage zu beantworten.
+    """
     reihen = [
-        [InlineKeyboardButton(label, callback_data="a:%d:%d" % (index, position))]
+        [InlineKeyboardButton(label, callback_data="a:%s:%d:%d" % (lauf, index, position))]
         for position, label in enumerate(texte.antworten(sprache))
     ]
     if index > 0:
         reihen.append([InlineKeyboardButton(texte.ui(sprache, "zurueck_frage"),
-                                            callback_data="z:0")])
+                                            callback_data="z:%s" % lauf)])
     return InlineKeyboardMarkup(reihen)
 
 
@@ -826,25 +1050,34 @@ def naechste_frage(answers):
     return None
 
 
-async def frage_schicken(update, context, position):
+async def frage_schicken(update, context, position, kopf=""):
     fragen = context.user_data.get("fragen") or []
     sprache = sprache_von(context)
     text = frage_text(position, fragen, sprache)
-    tastatur = antwort_tastatur(position, sprache)
+    if kopf:
+        # Steht im selben Feld ueber der Frage, damit die Reihenfolge im Chat
+        # stimmt (ein spaeter geschickter Hinweis landete unter der Frage).
+        text = kopf + "\n\n" + text
+    tastatur = antwort_tastatur(position, sprache, context.user_data.get("lauf", ""))
     if update.callback_query:
         await update.callback_query.edit_message_text(text, reply_markup=tastatur)
     else:
         await update.message.reply_text(text, reply_markup=tastatur)
 
 
-async def laenge_fragen(update, context):
-    """Kurz (24 Fragen) oder genau (48) fragen."""
-    sprache = sprache_von(context)
-    tastatur = InlineKeyboardMarkup([
-        [InlineKeyboardButton(texte.ui(sprache, "laenge_mini"), callback_data="l:3")],
+def laenge_tastatur(sprache):
+    """Die drei Laengen als Knoepfe."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(texte.ui(sprache, "laenge_mini"), callback_data="l:4")],
         [InlineKeyboardButton(texte.ui(sprache, "laenge_kurz"), callback_data="l:6")],
         [InlineKeyboardButton(texte.ui(sprache, "laenge_lang"), callback_data="l:12")],
     ])
+
+
+async def laenge_fragen(update, context):
+    """Kurz (24 Fragen) oder genau (48) fragen."""
+    sprache = sprache_von(context)
+    tastatur = laenge_tastatur(sprache)
     if update.callback_query:
         await context.bot.send_message(
             chat_id=update.effective_chat.id,
@@ -862,13 +1095,17 @@ async def test_starten(update, context):
     sprache = sprache_von(context)
     pro_achse = context.user_data.get("pro_achse") or sozionik.PRO_ACHSE
     context.user_data["answers"] = {}
+    context.user_data["lauf"] = secrets.token_hex(2)
     context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
+    context.user_data["nachfragen"] = 0
+    # Anonymer Zaehler: wie viele Tests ueberhaupt begonnen werden.
+    await asyncio.to_thread(zaehlen, "sozionik:starts")
     # Titelbild und der ganze Erklaertext in einer Nachricht, damit am Anfang
     # alles steht: was das ist, wie lange es dauert und was danach kommt.
     try:
         await context.bot.send_photo(
             chat_id=update.effective_chat.id,
-            photo=io.BytesIO(cover_bild(sprache)),
+            photo=io.BytesIO(await asyncio.to_thread(cover_bild, sprache)),
             caption=begruessung(sprache, pro_achse),
         )
     except Exception as fehler:
@@ -887,7 +1124,7 @@ async def laenge_gewaehlt(update, context, wert):
     except (TypeError, ValueError):
         await query.answer()
         return
-    if pro_achse not in (3, 6, 12):
+    if pro_achse not in (4, 6, 12):
         await query.answer()
         return
     context.user_data["pro_achse"] = pro_achse
@@ -906,13 +1143,13 @@ async def laenge_gewaehlt(update, context, wert):
 
 async def start(update, context):
     # Deep-Link: t.me/SozionikBot?start=<code> kommt als erstes Argument an.
+    eingeladen = False
     if context.args:
         code = str(context.args[0]).strip()
         if re.fullmatch(r"[A-Za-z0-9_-]{4,32}", code or ""):
             context.user_data["einladung_von"] = code
-            await update.effective_message.reply_text(
-                texte.ui(sprache_von(context), "einladung_hinweis")
-            )
+            context.user_data.pop("einladung_hingewiesen", None)
+            eingeladen = True
     if (not context.user_data.get("sprache") or not context.user_data.get("pro_achse")) \
             and update.effective_user:
         profil = await asyncio.to_thread(profil_lesen, update.effective_user.id)
@@ -921,11 +1158,19 @@ async def start(update, context):
                 context.user_data[schluessel] = profil[schluessel]
 
     if not context.user_data.get("sprache"):
+        # Noch keine Sprache gewaehlt: der Einladungshinweis steht deshalb in
+        # allen vier Sprachen da, nicht nur auf Deutsch.
+        kopf = texte.TEXTE["einladung_kontext"] + "\n\n" if eingeladen else ""
         await update.effective_message.reply_text(
-            texte.TEXTE["start_kontext"] + "\n\n" + SPRACHWAHL,
+            kopf + texte.TEXTE["start_kontext"] + "\n\n" + SPRACHWAHL,
             reply_markup=sprache_tastatur(),
         )
         return
+    if eingeladen:
+        context.user_data["einladung_hingewiesen"] = True
+        await update.effective_message.reply_text(
+            texte.ui(sprache_von(context), "einladung_hinweis")
+        )
     if not context.user_data.get("pro_achse"):
         await laenge_fragen(update, context)
         return
@@ -937,6 +1182,28 @@ async def sprache_befehl(update, context):
     await update.effective_message.reply_text(
         SPRACHWAHL, reply_markup=sprache_tastatur()
     )
+
+
+async def laenge_befehl(update, context):
+    """/laenge: Laenge des Tests jederzeit neu waehlen."""
+    sprache = sprache_von(context)
+    await update.effective_message.reply_text(
+        texte.ui(sprache, "laenge_frage"), reply_markup=laenge_tastatur(sprache)
+    )
+
+
+async def datenschutz(update, context):
+    """/datenschutz: was gespeichert wird und was nicht.
+
+    Die Kontaktzeile erscheint nur, wenn in Render KONTAKT_MAIL gesetzt ist.
+    So laesst sich die Adresse spaeter nachtragen, ohne Code zu aendern.
+    """
+    sprache = sprache_von(context)
+    text = texte.ui(sprache, "datenschutz")
+    kontakt = os.environ.get("KONTAKT_MAIL", "").strip()
+    if kontakt:
+        text += "\n" + texte.ui(sprache, "datenschutz_kontakt", mail=kontakt)
+    await update.effective_message.reply_text(text)
 
 
 async def sprache_gewaehlt(update, context, sprache):
@@ -957,6 +1224,14 @@ async def sprache_gewaehlt(update, context, sprache):
     except Exception:
         # Zweimal auf denselben Knopf getippt: Text ist schon da, nicht schlimm.
         pass
+    if context.user_data.get("einladung_von") and not context.user_data.get("einladung_hingewiesen"):
+        # Vor der Sprachwahl stand der Hinweis sprachneutral da; jetzt in der
+        # gewaehlten Sprache, damit er nicht nur ueberflogen wird.
+        context.user_data["einladung_hingewiesen"] = True
+        await context.bot.send_message(
+            chat_id=update.effective_chat.id,
+            text=texte.ui(sprache, "einladung_hinweis"),
+        )
     await laenge_fragen(update, context)
 
 
@@ -967,7 +1242,12 @@ async def erneut(update, context):
         return
     pro_achse = context.user_data["pro_achse"]
     context.user_data["answers"] = {}
+    context.user_data["lauf"] = secrets.token_hex(2)
     context.user_data["fragen"] = sozionik.waehle_fragen(pro_achse)
+    context.user_data["nachfragen"] = 0
+    # Auch ein neuer Durchlauf ueber /erneut ist ein Start. Sonst zaehlt der
+    # Abschluss ohne Start und die Quote steigt ueber 100 Prozent.
+    await asyncio.to_thread(zaehlen, "sozionik:starts")
     hinweis = texte.ui(sprache, "erneut")
     if update.effective_message is not None:
         await update.effective_message.reply_text(hinweis)
@@ -1020,6 +1300,34 @@ async def abbrechen(update, context):
     await update.effective_message.reply_text(texte.ui(sprache, "abgebrochen"))
 
 
+async def zaehler(update, context):
+    """/zaehler: die Trichter-Zaehler vor einem neuen Test auf null setzen."""
+    sprache = sprache_von(context)
+    if not ist_admin(update):
+        await update.effective_message.reply_text(texte.ui(sprache, "stats_verboten"))
+        return
+    if not statistik_eingerichtet():
+        await update.effective_message.reply_text(
+            texte.ui(sprache, "stats_nicht_eingerichtet"))
+        return
+    try:
+        gesamt, woche, verteilung, starts, einladungen = await asyncio.to_thread(
+            statistik_lesen)
+    except Exception as fehler:
+        log.warning("Zaehler nicht gelesen: %s", fehler)
+        await update.effective_message.reply_text(texte.ui(sprache, "stats_fehler"))
+        return
+    tastatur = InlineKeyboardMarkup([[
+        InlineKeyboardButton(texte.ui(sprache, "zaehler_ja"), callback_data="zz:0"),
+        InlineKeyboardButton(texte.ui(sprache, "zaehler_nein"), callback_data="zz:1"),
+    ]])
+    await update.effective_message.reply_text(
+        texte.ui(sprache, "zaehler_text", starts=starts, gesamt=gesamt,
+                 einladungen=einladungen),
+        reply_markup=tastatur,
+    )
+
+
 async def hilfe(update, context):
     await update.effective_message.reply_text(texte.ui(sprache_von(context), "hilfe"))
 
@@ -1044,7 +1352,7 @@ async def tageskarte_senden(update, context, code):
     sprache = sprache_von(context)
     if code not in sozionik.TYPES:
         return
-    daten = baue_tageskarte(code, sprache)
+    daten = await asyncio.to_thread(baue_tageskarte, code, sprache)
     await context.bot.send_photo(
         chat_id=update.effective_chat.id,
         photo=io.BytesIO(daten),
@@ -1061,6 +1369,9 @@ async def vergessen(update, context):
     if update.effective_user:
         await asyncio.to_thread(typ_loeschen, update.effective_user.id)
         await asyncio.to_thread(profil_loeschen, update.effective_user.id)
+        # Auch die Einladungs-Codes dieses Nutzers, sonst blieben dort
+        # Telegram-Nummer und Typ bis zu 30 Tage liegen.
+        await asyncio.to_thread(einladungen_loeschen, update.effective_user.id)
     await update.effective_message.reply_text(texte.ui(sprache, "vergessen_weg"))
 
 
@@ -1072,7 +1383,7 @@ async def galerie_zeigen(update, context, code):
         await query.answer()
     eintrag = texte.typ(sprache, code)
     caption = "<b>%s \u2013 %s</b> \u00b7 %s" % (code, eintrag["rolle"], eintrag["tier"])
-    daten = baue_karte(code, sprache)
+    daten = await asyncio.to_thread(baue_karte, code, sprache)
     tastatur = galerie_tastatur(code, sprache)
     if query is not None:
         try:
@@ -1157,11 +1468,15 @@ async def antwort(update, context):
 
     fragen = context.user_data.get("fragen") or []
     teile = (query.data or "").split(":")
-    if len(teile) != 3:
+    if len(teile) != 4:
         await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
         return
+    if teile[1] != context.user_data.get("lauf"):
+        # Knopf aus einem alten Durchlauf: nicht auf die neue Frage anwenden.
+        await query.answer(texte.ui(sprache, "alter_lauf"), show_alert=True)
+        return
     try:
-        position, antwort_index = int(teile[1]), int(teile[2])
+        position, antwort_index = int(teile[2]), int(teile[3])
     except ValueError:
         await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
         return
@@ -1185,10 +1500,13 @@ async def antwort(update, context):
         await frage_schicken(update, context, naechste_frage(answers))
 
 
-async def eine_zurueck(update, context):
+async def eine_zurueck(update, context, lauf=""):
     """Eine Frage zurueck: die letzte Antwort verwerfen und neu zeigen."""
     query = update.callback_query
     sprache = sprache_von(context)
+    if lauf != context.user_data.get("lauf"):
+        await query.answer(texte.ui(sprache, "alter_lauf"), show_alert=True)
+        return
     answers = context.user_data.get("answers")
     if not answers:
         await query.answer(texte.ui(sprache, "bitte_start"), show_alert=True)
@@ -1199,11 +1517,63 @@ async def eine_zurueck(update, context):
     await frage_schicken(update, context, letzte)
 
 
+async def unklar_senden(update, context, offene):
+    """Kein Typ nennen: alle vier Achsen offen (offene leer) oder zwei bis drei."""
+    sprache = sprache_von(context)
+    if len(offene) >= 4:
+        # Alle vier Achsen offen: dafuer gibt es den ausfuehrlichen Text.
+        text = texte.build_unklar_text(sprache)
+    elif offene:
+        text = texte.build_unklar_teil(sprache, offene)
+    else:
+        text = texte.build_unklar_text(sprache)
+    try:
+        await update.callback_query.edit_message_text(
+            texte.ui(sprache, "fertig", anzahl=len(context.user_data.get("fragen") or []))
+        )
+    except Exception:
+        pass
+    await context.bot.send_message(
+        chat_id=update.effective_chat.id,
+        text=text,
+        parse_mode="HTML",
+        reply_markup=InlineKeyboardMarkup([[
+            InlineKeyboardButton(texte.ui(sprache, "nochmal_knopf"), callback_data="n:0")
+        ]]),
+    )
+    context.user_data.pop("answers", None)
+    context.user_data.pop("fragen", None)
+    context.user_data.pop("nachfragen", None)
+
+
 async def ergebnis(update, context):
     sprache = sprache_von(context)
     answers = context.user_data.get("answers", {})
     fragen = context.user_data.get("fragen") or []
     code, detail = sozionik.evaluate(answers, fragen)
+
+    # Hebt sich eine Achse genau auf, waere der Buchstabe geraten (es gewinnt
+    # sonst immer der zweite). Statt zu raten, wird nachgefragt: bis zu zwei
+    # Zusatzfragen, je eine pro offener Achse.
+    offene = sozionik.offene_achsen(detail)
+    nachfragen = context.user_data.get("nachfragen", 0)
+    if offene and nachfragen < 2:
+        # Reihum ueber die offenen Achsen, nicht zweimal dieselbe.
+        achse = offene[nachfragen % len(offene)]
+        index = sozionik.zusatzfrage(fragen, achse)
+        if index is not None:
+            context.user_data["nachfragen"] = nachfragen + 1
+            fragen.append(index)
+            await frage_schicken(update, context, len(fragen) - 1,
+                                 kopf=texte.ui(sprache, "nachfrage"))
+            return
+
+    # Zwei oder mehr offene Achsen: daraus wuerden mehrere Typen folgen, also
+    # nennt der Bot keinen (auch nicht auf der teilbaren Karte).
+    if len(offene) >= 2:
+        await unklar_senden(update, context, offene)
+        return
+
     text = texte.build_result_text(code, detail, anzahl=len(fragen), sprache=sprache)
 
     try:
@@ -1212,6 +1582,14 @@ async def ergebnis(update, context):
         )
     except Exception:  # Nachricht zu alt oder unveraendert: nicht schlimm
         pass
+
+    # Heben sich alle vier Achsen auf, waere jeder Typ geraten. Dann sagt der
+    # Bot das, statt einen Typ zu nennen (bei Gleichstand gewinnt sonst immer
+    # der zweite Buchstabe, also I, S, F, P - und damit immer SEI).
+    ausgeglichen = all(abs(detail[achse]["mittel"]) < 0.05 for achse, _, _ in sozionik.AXES)
+    if ausgeglichen:
+        await unklar_senden(update, context, [])
+        return
 
     knopf = InlineKeyboardMarkup([
         [InlineKeyboardButton(texte.ui(sprache, "karte_knopf"),
@@ -1230,7 +1608,8 @@ async def ergebnis(update, context):
     if caption_laenge(text) <= 1024:  # 1024 UTF-16-Einheiten erlaubt Telegram
         await context.bot.send_photo(
             chat_id=chat,
-            photo=io.BytesIO(baue_ergebnis_karte(code, detail, sprache)),
+            photo=io.BytesIO(await asyncio.to_thread(
+                baue_ergebnis_karte, code, detail, sprache)),
             caption=text,
             parse_mode="HTML",
             reply_markup=knopf,
@@ -1238,7 +1617,8 @@ async def ergebnis(update, context):
     else:
         await context.bot.send_photo(
             chat_id=chat,
-            photo=io.BytesIO(baue_ergebnis_karte(code, detail, sprache)),
+            photo=io.BytesIO(await asyncio.to_thread(
+                baue_ergebnis_karte, code, detail, sprache)),
             caption="<b>%s – %s</b> · %s" % (
                 code, texte.typ(sprache, code)["rolle"], texte.typ(sprache, code)["tier"]),
             parse_mode="HTML",
@@ -1251,6 +1631,7 @@ async def ergebnis(update, context):
     context.user_data["mein_typ"] = code
     context.user_data.pop("answers", None)
     context.user_data.pop("fragen", None)
+    context.user_data.pop("nachfragen", None)
 
     # Statistik: nur der Typ und die Kalenderwoche, nichts Personenbezogenes.
     await asyncio.to_thread(statistik_schreiben, code)
@@ -1302,15 +1683,25 @@ async def einladung_auswerten(update, context, eigener_typ):
     einlader_id, einlader_typ, einlader_sprache = daten
     sprache = sprache_von(context)
 
-    # Der neue Nutzer sieht die Beziehung.
+    # Der neue Nutzer sieht den ganzen Vergleich, nicht nur drei Zeilen.
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=texte.ui(sprache, "einladung_paar") + "\n\n"
-             + texte.kurz_dual(einlader_typ, eigener_typ, sprache),
+             + texte.build_dual_text(eigener_typ, einlader_typ, sprache),
         parse_mode="HTML",
     )
+    try:
+        await context.bot.send_photo(
+            chat_id=update.effective_chat.id,
+            photo=io.BytesIO(await asyncio.to_thread(
+                baue_dual_karte, eigener_typ, einlader_typ, sprache)),
+            caption=dual_karte_caption(eigener_typ, einlader_typ, sprache),
+            parse_mode="HTML",
+        )
+    except Exception as fehler:
+        log.warning("Dual-Karte nicht gesendet: %s", fehler)
 
-    # Die Person, die eingeladen hat, erfaehrt davon.
+    # Die Person, die eingeladen hat, erfaehrt dasselbe, aus ihrer Sicht.
     try:
         await context.bot.send_message(
             chat_id=int(einlader_id),
@@ -1318,7 +1709,15 @@ async def einladung_auswerten(update, context, eigener_typ):
                           code=eigener_typ,
                           rolle=texte.typ(einlader_sprache, eigener_typ)["rolle"],
                           tier=texte.typ(einlader_sprache, eigener_typ)["tier"])
-                 + "\n\n" + texte.kurz_dual(einlader_typ, eigener_typ, einlader_sprache),
+                 + "\n\n"
+                 + texte.build_dual_text(einlader_typ, eigener_typ, einlader_sprache),
+            parse_mode="HTML",
+        )
+        await context.bot.send_photo(
+            chat_id=int(einlader_id),
+            photo=io.BytesIO(await asyncio.to_thread(
+                baue_dual_karte, einlader_typ, eigener_typ, einlader_sprache)),
+            caption=dual_karte_caption(einlader_typ, eigener_typ, einlader_sprache),
             parse_mode="HTML",
         )
     except Exception as fehler:
@@ -1401,11 +1800,12 @@ async def dual_karte_senden(update, context, a, b):
         await query.answer()
         return
     await query.answer(texte.ui(sprache, "karte_bauen"))
-    daten = baue_dual_karte(a, b, sprache)
+    daten = await asyncio.to_thread(baue_dual_karte, a, b, sprache)
     await context.bot.send_photo(
         chat_id=update.effective_chat.id,
         photo=io.BytesIO(daten),
-        caption=texte.ui(sprache, "karte_dual_caption"),
+        caption=dual_karte_caption(a, b, sprache),
+        parse_mode="HTML",
     )
 
 
@@ -1413,7 +1813,7 @@ async def karte_senden(update, context, code):
     query = update.callback_query
     sprache = sprache_von(context)
     await query.answer(texte.ui(sprache, "karte_bauen"))
-    daten = baue_karte(code, sprache)
+    daten = await asyncio.to_thread(baue_karte, code, sprache)
     eintrag = texte.typ(sprache, code)
     await context.bot.send_photo(
         chat_id=update.effective_chat.id,
@@ -1465,7 +1865,14 @@ async def callback(update, context):
         await query.answer()
         await erneut(update, context)
     elif art == "z":
-        await eine_zurueck(update, context)
+        await eine_zurueck(update, context, wert)
+    elif art == "zz":
+        await query.answer()
+        if wert == "0":
+            await asyncio.to_thread(zaehler_null)
+            await query.edit_message_text(texte.ui(sprache_von(context), "zaehler_fertig"))
+        else:
+            await query.edit_message_text(texte.ui(sprache_von(context), "zaehler_abgebrochen"))
     elif art == "a":
         await antwort(update, context)
     elif art == "g":
@@ -1632,19 +2039,27 @@ def main():
 
     health_server_starten()
 
-    app = ApplicationBuilder().token(token).post_init(befehle_setzen).build()
+    # Bis zu vier Updates gleichzeitig, damit ein Bildbau nicht alle anderen
+    # blockiert. Die Antwortlogik selbst bleibt je Nutzer eindeutig.
+    app = (ApplicationBuilder().token(token)
+           .post_init(befehle_setzen)
+           .concurrent_updates(4)
+           .build())
     privat = filters.ChatType.PRIVATE
-    app.add_handler(CommandHandler("start", start, filters=privat))
-    app.add_handler(CommandHandler("erneut", erneut, filters=privat))
-    app.add_handler(CommandHandler("abbrechen", abbrechen, filters=privat))
-    app.add_handler(CommandHandler("hilfe", hilfe, filters=privat))
-    app.add_handler(CommandHandler("typen", typen, filters=privat))
-    app.add_handler(CommandHandler("dual", dual, filters=privat))
-    app.add_handler(CommandHandler("stats", stats, filters=privat))
-    app.add_handler(CommandHandler("sprache", sprache_befehl, filters=privat))
-    app.add_handler(CommandHandler("vergessen", vergessen, filters=privat))
-    app.add_handler(CommandHandler("heute", heute, filters=privat))
-    app.add_handler(CallbackQueryHandler(callback))
+    app.add_handler(CommandHandler("start", mit_sperre(start), filters=privat))
+    app.add_handler(CommandHandler("erneut", mit_sperre(erneut), filters=privat))
+    app.add_handler(CommandHandler("abbrechen", mit_sperre(abbrechen), filters=privat))
+    app.add_handler(CommandHandler("hilfe", mit_sperre(hilfe), filters=privat))
+    app.add_handler(CommandHandler("zaehler", mit_sperre(zaehler), filters=privat))
+    app.add_handler(CommandHandler("typen", mit_sperre(typen), filters=privat))
+    app.add_handler(CommandHandler("dual", mit_sperre(dual), filters=privat))
+    app.add_handler(CommandHandler("stats", mit_sperre(stats), filters=privat))
+    app.add_handler(CommandHandler("sprache", mit_sperre(sprache_befehl), filters=privat))
+    app.add_handler(CommandHandler("laenge", mit_sperre(laenge_befehl), filters=privat))
+    app.add_handler(CommandHandler("datenschutz", mit_sperre(datenschutz), filters=privat))
+    app.add_handler(CommandHandler("vergessen", mit_sperre(vergessen), filters=privat))
+    app.add_handler(CommandHandler("heute", mit_sperre(heute), filters=privat))
+    app.add_handler(CallbackQueryHandler(mit_sperre(callback)))
     # Alles, was kein bekannter Befehl ist, bekommt eine Antwort statt Stille.
     app.add_handler(MessageHandler(privat & filters.TEXT & ~filters.COMMAND, freitext))
     app.add_handler(MessageHandler(privat & ~filters.COMMAND & ~filters.TEXT, freitext))
