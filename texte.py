@@ -143,6 +143,8 @@ TEXTE = {
             "relation_konflikt": "Konflikt",
             "relation_gleich": "Gleicher Typ",
             "staerke_ausgeglichen": "ausgeglichen",
+            "staerke_zerrissen": "hin- und hergerissen",
+            "staerke_keine_angabe": "keine Angabe",
             "staerke_knapp": "knapp",
             "staerke_klar": "klar",
             "staerke_deutlich": "deutlich",
@@ -302,6 +304,8 @@ TEXTE["ru"] = {
         "relation_konflikt": "Конфликт",
         "relation_gleich": "Тот же тип",
         "staerke_ausgeglichen": "уравновешено",
+        "staerke_zerrissen": "противоречиво",
+        "staerke_keine_angabe": "нет ответа",
         "staerke_knapp": "слабо",
         "staerke_klar": "ясно",
         "staerke_deutlich": "явно",
@@ -493,6 +497,8 @@ TEXTE["uk"] = {
         "relation_konflikt": "Конфлікт",
         "relation_gleich": "Той самий тип",
         "staerke_ausgeglichen": "врівноважено",
+        "staerke_zerrissen": "суперечливо",
+        "staerke_keine_angabe": "немає відповіді",
         "staerke_knapp": "слабко",
         "staerke_klar": "ясно",
         "staerke_deutlich": "виразно",
@@ -684,6 +690,8 @@ TEXTE["en"] = {
         "relation_konflikt": "Conflict",
         "relation_gleich": "Same type",
         "staerke_ausgeglichen": "balanced",
+        "staerke_zerrissen": "torn both ways",
+        "staerke_keine_angabe": "no answer",
         "staerke_knapp": "slight",
         "staerke_klar": "clear",
         "staerke_deutlich": "strong",
@@ -1033,10 +1041,16 @@ def disclaimer(sprache):
 # Nachrichten bauen
 # ---------------------------------------------------------------------------
 
-def intensitaet_wort(sprache, mittel, anzahl=None):
-    """Nur die Staerke, ohne Buchstabe: fuer Karten mit beschrifteten Achsen."""
-    if sozionik.ist_grenzfall(mittel, anzahl):
-        return ui(sprache, "staerke_ausgeglichen")
+def intensitaet_wort(sprache, info):
+    """Nur die Staerke, ohne Buchstabe: fuer Karten mit beschrifteten Achsen.
+
+    info ist der Eintrag einer Achse aus der Auswertung (mittel, anzahl,
+    varianz, neutral). Bei einem ausgeglichenen Wert unterscheidet der Bot,
+    ob ruhig in der Mitte, zerrissen oder gar nicht geantwortet wurde.
+    """
+    mittel = info.get("mittel", 0.0)
+    if sozionik.ist_grenzfall(mittel, info.get("anzahl")):
+        return ui(sprache, "staerke_" + sozionik.ausgleichsart(info))
     if abs(mittel) <= 0.5:
         return ui(sprache, "staerke_knapp")
     if abs(mittel) < 1.2:
@@ -1044,10 +1058,11 @@ def intensitaet_wort(sprache, mittel, anzahl=None):
     return ui(sprache, "staerke_deutlich")
 
 
-def _staerke_wort(sprach_code, mittel, erster, zweiter, anzahl=None):
+def _staerke_wort(sprach_code, info, erster, zweiter):
     """Aus dem Mittelwert einer Achse ein Wort machen, z.B. 'I deutlich'."""
-    if sozionik.ist_grenzfall(mittel, anzahl):
-        return ui(sprach_code, "staerke_ausgeglichen")
+    mittel = info.get("mittel", 0.0)
+    if sozionik.ist_grenzfall(mittel, info.get("anzahl")):
+        return ui(sprach_code, "staerke_" + sozionik.ausgleichsart(info))
     seite = erster if mittel > 0 else zweiter
     if abs(mittel) <= 0.5:
         wort = ui(sprach_code, "staerke_knapp")
@@ -1122,8 +1137,7 @@ def build_result_text(code, detail, anzahl=None, sprache="de"):
         mittel = detail[achse]["mittel"]
         zeilen.append("%s/%s  %s  %s" % (
             erster, zweiter, balken(mittel),
-            _staerke_wort(sprache, mittel, erster, zweiter,
-                          detail[achse].get("anzahl")),
+            _staerke_wort(sprache, detail[achse], erster, zweiter),
         ))
 
     if offene and not ausgeglichen:
@@ -2030,23 +2044,23 @@ TEXTE["en"]["ui"]["stats_feedback_hinweis"] = "most often \"doesn't fit\""
 
 # Teilen-Challenge: Einladung und Auswertung zu zweit
 TEXTE["de"]["ui"]["einladung_knopf"] = "Freunde einladen"
-TEXTE["de"]["ui"]["einladung_text"] = "Schick das weiter:\n{link}\n\nWer über den Link kommt, bekommt am Ende gesagt, wie eure Typen zusammenpassen."
-TEXTE["de"]["ui"]["einladung_hinweis"] = "Du kommst über eine Einladung. Wenn du fertig bist, sage ich dir und der Person, die dich eingeladen hat, wie eure Typen zueinander stehen."
+TEXTE["de"]["ui"]["einladung_text"] = "Schick das weiter:\n{link}\n\nWer über den Link kommt, bekommt am Ende gesagt, welchen Typ er oder sie hat und wie eure Typen zusammenpassen."
+TEXTE["de"]["ui"]["einladung_hinweis"] = "Du kommst über eine Einladung. Wenn du fertig bist, sage ich dir und der Person, die dich eingeladen hat, welchen Typ du hast und wie eure Typen zueinander stehen."
 TEXTE["de"]["ui"]["einladung_ergebnis"] = "Deine Einladung hat gefruchtet: {code} – {rolle} ({tier})."
 TEXTE["de"]["ui"]["einladung_paar"] = "Du bist über eine Einladung hier. Ihr zwei:"
 TEXTE["ru"]["ui"]["einladung_knopf"] = "Пригласить друзей"
-TEXTE["ru"]["ui"]["einladung_text"] = "Перешли это:\n{link}\n\nКто придёт по ссылке, узнает в конце, как соотносятся ваши типы."
-TEXTE["ru"]["ui"]["einladung_hinweis"] = "Ты пришёл по приглашению. Когда закончишь, я скажу тебе и тому, кто тебя пригласил, как соотносятся ваши типы."
+TEXTE["ru"]["ui"]["einladung_text"] = "Перешли это:\n{link}\n\nКто придёт по ссылке, узнает в конце, какой у него тип и как соотносятся ваши типы."
+TEXTE["ru"]["ui"]["einladung_hinweis"] = "Ты пришёл по приглашению. Когда закончишь, я скажу тебе и тому, кто тебя пригласил, какой у тебя тип и как соотносятся ваши типы."
 TEXTE["ru"]["ui"]["einladung_ergebnis"] = "По твоей ссылке прошли тест: {code} – {rolle} ({tier})."
 TEXTE["ru"]["ui"]["einladung_paar"] = "Ты здесь по приглашению. Вы двое:"
 TEXTE["uk"]["ui"]["einladung_knopf"] = "Запросити друзів"
-TEXTE["uk"]["ui"]["einladung_text"] = "Перешли це:\n{link}\n\nХто прийде за посиланням, дізнається наприкінці, як співвідносяться ваші типи."
-TEXTE["uk"]["ui"]["einladung_hinweis"] = "Ти прийшов за запрошенням. Коли закінчиш, я скажу тобі й тому, хто тебе запросив, як співвідносяться ваші типи."
+TEXTE["uk"]["ui"]["einladung_text"] = "Перешли це:\n{link}\n\nХто прийде за посиланням, дізнається наприкінці, який у нього тип і як співвідносяться ваші типи."
+TEXTE["uk"]["ui"]["einladung_hinweis"] = "Ти прийшов за запрошенням. Коли закінчиш, я скажу тобі й тому, хто тебе запросив, який у тебе тип і як співвідносяться ваші типи."
 TEXTE["uk"]["ui"]["einladung_ergebnis"] = "За твоїм посиланням пройшли тест: {code} – {rolle} ({tier})."
 TEXTE["uk"]["ui"]["einladung_paar"] = "Ти тут за запрошенням. Ви двоє:"
 TEXTE["en"]["ui"]["einladung_knopf"] = "Invite friends"
-TEXTE["en"]["ui"]["einladung_text"] = "Forward this:\n{link}\n\nWhoever comes through the link will be told at the end how your types fit together."
-TEXTE["en"]["ui"]["einladung_hinweis"] = "You came through an invitation. When you are done, I will tell you and the person who invited you how your types fit together."
+TEXTE["en"]["ui"]["einladung_text"] = "Forward this:\n{link}\n\nWhoever comes through the link will be told at the end which type they have and how your types fit together."
+TEXTE["en"]["ui"]["einladung_hinweis"] = "You came through an invitation. When you are done, I will tell you and the person who invited you which type you have and how your types fit together."
 TEXTE["en"]["ui"]["einladung_ergebnis"] = "Someone came through your link: {code} – {rolle} ({tier})."
 TEXTE["en"]["ui"]["einladung_paar"] = "You are here through an invitation. The two of you:"
 
@@ -2564,13 +2578,13 @@ TEXTE["en"]["ui"]["nur_privat"] = ("Please write to me privately, the test gets 
 
 TEXTE["einladung_kontext"] = (
     "Du kommst über eine Einladung. Am Ende sage ich dir und der Person, die dich "
-    "eingeladen hat, wie eure Typen zueinander stehen.\n"
-    "Ты пришёл по приглашению. В конце я скажу тебе и тому, кто тебя пригласил, как "
-    "соотносятся ваши типы.\n"
-    "Ти прийшов за запрошенням. Наприкінці я скажу тобі й тому, хто тебе запросив, як "
-    "співвідносяться ваші типи.\n"
+    "eingeladen hat, welchen Typ du hast und wie eure Typen zueinander stehen.\n"
+    "Ты пришёл по приглашению. В конце я скажу тебе и тому, кто тебя пригласил, какой "
+    "у тебя тип и как соотносятся ваши типы.\n"
+    "Ти прийшов за запрошенням. Наприкінці я скажу тобі й тому, хто тебе запросив, який "
+    "у тебе тип і як співвідносяться ваші типи.\n"
     "You came through an invitation. At the end I will tell you and the person who "
-    "invited you how your types fit together."
+    "invited you which type you have and how your types fit together."
 )
 
 TEXTE["start_kontext"] = (
@@ -2697,7 +2711,7 @@ TEXTE["de"]["ui"]["datenschutz"] = (
     "Was ich nicht speichere: deine Antworten, deinen Namen, deine Chats. Die Antworten "
     "liegen nur im Arbeitsspeicher und sind nach dem Ergebnis weg.\n\n"
     "Alles löschen: /vergessen.\n"
-    "Betreiber: Waldemar Wittenberg."
+    "Betreiber: eine Privatperson, die sich hier nicht namentlich nennt."
 )
 TEXTE["ru"]["ui"]["datenschutz"] = (
     "Что я храню:\n"
@@ -2711,7 +2725,7 @@ TEXTE["ru"]["ui"]["datenschutz"] = (
     "Чего я не храню: твои ответы, имя, переписку. Ответы лежат только в памяти и "
     "исчезают после результата.\n\n"
     "Удалить всё: /vergessen.\n"
-    "Владелец: Waldemar Wittenberg."
+    "Владелец: частное лицо, которое здесь не называет своего имени."
 )
 TEXTE["uk"]["ui"]["datenschutz"] = (
     "Що я зберігаю:\n"
@@ -2725,7 +2739,7 @@ TEXTE["uk"]["ui"]["datenschutz"] = (
     "Чого я не зберігаю: твої відповіді, ім'я, листування. Відповіді лежать лише в "
     "пам'яті й зникають після результату.\n\n"
     "Видалити все: /vergessen.\n"
-    "Власник: Waldemar Wittenberg."
+    "Власник: приватна особа, яка тут не називає свого імені."
 )
 # Die beiden Pole jeder Achse als Wort, damit auf der Karte klar ist, welche
 # Seite wofuer steht. Reihenfolge: erster Buchstabe, zweiter Buchstabe.
@@ -2894,7 +2908,7 @@ TEXTE["en"]["ui"]["datenschutz"] = (
     "What I do not store: your answers, your name, your chats. The answers live only in "
     "memory and are gone after the result.\n\n"
     "Delete everything: /vergessen.\n"
-    "Operator: Waldemar Wittenberg."
+    "Operator: a private individual who does not give their name here."
 )
 
 def build_unklar_text(sprache="de"):
