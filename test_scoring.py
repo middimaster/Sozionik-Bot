@@ -3,12 +3,22 @@
 Aufruf:  python3 test_scoring.py
 """
 
+import os
+
 import sozionik as s
 
 fehler = []
 
 
+gepruefte = []
+
+
+STRENG = os.environ.get("SOZIONIK_TEST_STRENG") == "1"
+
+
 def pruefe(bedingung, text):
+    """Eine Pruefung. Die Zahl am Ende zaehlt nur echte Pruefungen mit."""
+    gepruefte.append(bedingung)
     if bedingung:
         print("ok   -", text)
     else:
@@ -226,7 +236,8 @@ try:
         pruefe(bild.size == (512, 512) and len(daten) > 10000,
                "%s: Tierbild ist da (%d Bytes, %dx%d)" % (code, len(daten), bild.size[0], bild.size[1]))
 except ImportError:
-    print("ok   - Bilder uebersprungen (Pillow nicht installiert)")
+    pruefe(not STRENG, "Bilder geprueft (Pillow fehlt%s)"
+           % ("" if not STRENG else " - mit SOZIONIK_TEST_STRENG=1 ein Fehler"))
 
 try:
     import bot
@@ -235,7 +246,8 @@ try:
         karte = bot.baue_karte(code)
         pruefe(karte[:2] == b"\xff\xd8", "%s: Karte ist ein JPEG (%d Bytes)" % (code, len(karte)))
 except ImportError:
-    print("ok   - Karte uebersprungen (python-telegram-bot nicht installiert)")
+    pruefe(not STRENG, "Karte geprueft (python-telegram-bot fehlt%s)"
+           % ("" if not STRENG else " - mit SOZIONIK_TEST_STRENG=1 ein Fehler"))
 
 # ---------------------------------------------------------------------------
 # Mehrsprachigkeit: alle vier Sprachen, alle Texte
@@ -486,7 +498,8 @@ except ImportError:
     # Ohne installierte Telegram-Bibliothek laesst sich bot.py nicht laden.
     # Dann entfallen nur diese Knoepfe-Pruefungen, alles andere laeuft weiter.
     b = None
-    print("hinweis - Telegram-Bibliothek fehlt, Knoepfe werden nicht geprueft")
+    pruefe(not STRENG, "Knoepfe geprueft (Telegram-Bibliothek fehlt%s)"
+           % ("" if not STRENG else " - mit SOZIONIK_TEST_STRENG=1 ein Fehler"))
 if b is not None:
     k1 = b.antwort_tastatur(0, "de")
     pruefe(len(k1.inline_keyboard) == 5, "Frage 1 hat fuenf Antworten und keinen Zurueck-Knopf")
@@ -745,4 +758,5 @@ print()
 if fehler:
     print("%d Pruefungen fehlgeschlagen." % len(fehler))
     raise SystemExit(1)
-print("Alle Pruefungen bestanden. Ergebnislaenge %d bis %d Zeichen." % (min(laengen), max(laengen)))
+print("Alle Pruefungen bestanden: %d Pruefungen. Ergebnislaenge %d bis %d Zeichen."
+      % (len(gepruefte), min(laengen), max(laengen)))

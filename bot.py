@@ -26,7 +26,7 @@ import threading
 import time
 import traceback
 import urllib.request
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from PIL import Image, ImageDraw
 from telegram import (
@@ -345,6 +345,28 @@ def einladung_lesen(code):
     return teile[0], teile[1], teile[2]
 
 
+def einladung_lesen_mit_status(code):
+    """Wie einladung_lesen, aber (daten, db_fehler).
+
+    Der Unterschied zaehlt: "Code gibt es nicht" darf die Einladung
+    verwerfen, ein Datenbankausfall nicht - sonst geht sie still verloren.
+    """
+    if not statistik_eingerichtet() or not code:
+        return None, False
+    try:
+        antwort = upstash([["GET", "sozionik:einladung:" + code]])
+    except Exception as fehler:
+        log.warning("Einladung nicht gelesen: %s", fehler)
+        return None, True
+    wert = antwort[0] if antwort else None
+    if not wert or "|" not in str(wert):
+        return None, False
+    teile = str(wert).split("|")
+    if len(teile) != 3 or teile[1] not in sozionik.TYPES:
+        return None, False
+    return (teile[0], teile[1], teile[2]), False
+
+
 def _feedback_feld(passt):
     return "sozionik:feedback:ja" if passt else "sozionik:feedback:nein"
 
@@ -498,6 +520,19 @@ def typ_loeschen(user_id):
     except Exception as fehler:
         log.warning("Typ nicht geloescht: %s", fehler)
         return False
+
+
+def _bremse_ok(context, schluessel, sekunden=5):
+    """Einfache Bremse gegen Knopf-Spam (Bildbau, Einladung, Galerie)."""
+    jetzt = time.time()
+    merkliste = context.bot_data.setdefault("bremsen", {})
+    if jetzt - merkliste.get(schluessel, 0) < sekunden:
+        return False
+    merkliste[schluessel] = jetzt
+    if len(merkliste) > 5000:
+        for alt in [k for k, v in merkliste.items() if jetzt - v > 3600]:
+            merkliste.pop(alt, None)
+    return True
 
 
 def ist_admin(update):
@@ -1171,6 +1206,7 @@ async def frage_schicken(update, context, position, kopf="", neu=False):
             context.bot.send_message,
             chat_id=update.effective_chat.id, text=text, reply_markup=tastatur,
         )
+        context.user_data["frage_gezeigt"] = position
         return
     try:
         await senden_mit_geduld(
@@ -1183,6 +1219,7 @@ async def frage_schicken(update, context, position, kopf="", neu=False):
         await context.bot.send_message(
             chat_id=update.effective_chat.id, text=text, reply_markup=tastatur
         )
+    context.user_data["frage_gezeigt"] = position
 
 
 def laenge_tastatur(sprache):
@@ -1261,6 +1298,26 @@ async def laenge_gewaehlt(update, context, wert):
     await test_starten(update, context)
 
 
+def _sitzungen_aufraeumen(context):
+    """Sitzungen, die seit 30 Tagen nichts getan haben, aus dem Speicher
+    werfen. Typ und Profil stehen in der Datenbank und kommen bei Bedarf
+    zurueck; sonst waechst user_data mit jedem Nutzer fuer immer.
+    Laeuft hoechstens einmal pro Stunde, angestossen vom naechsten Update.
+    """
+    jetzt = time.time()
+    if jetzt - context.bot_data.get("sitzungen_aufgeraeumt", 0) < 3600:
+        return
+    context.bot_data["sitzungen_aufgeraeumt"] = jetzt
+    anwendung = getattr(context, "application", None)
+    sitzungen = getattr(anwendung, "user_data", None)
+    if not isinstance(sitzungen, dict):
+        return
+    for kennung in list(sitzungen):
+        daten = sitzungen.get(kennung) or {}
+        if jetzt - daten.get("zuletzt", jetzt) > 30 * 24 * 3600:
+            sitzungen.pop(kennung, None)
+
+
 async def profil_vorladen(update, context):
     """Gespeicherte Sprache und Laenge holen, bevor ein Befehl antwortet.
 
@@ -1268,6 +1325,12 @@ async def profil_vorladen(update, context):
     /hilfe und die anderen Befehle dann auf Deutsch, auch wenn jemand vorher
     Russisch gewaehlt hat. Laeuft als Vorstufe vor allen anderen Handlern.
     """
+    context.user_data["zuletzt"] = time.time()
+    _sitzungen_aufraeumen(context)
+    if context.user_data.get("vergessen_am"):
+        # Nach /vergessen nichts aus der Datenbank zurueckholen, auch wenn
+        # ein paralleler Aufruf das Profil noch gelesen hatte.
+        return
     if context.user_data.get("sprache") and context.user_data.get("pro_achse"):
         return
     user = update.effective_user
@@ -1283,6 +1346,9 @@ async def profil_vorladen(update, context):
 
 
 async def start(update, context):
+    # /start ist ein bewusster Neustart: ab hier duerfen Knoepfe und Profil
+    # wieder gelten. Alte Knoepfe vor dem /start bleiben gesperrt.
+    context.user_data.pop("vergessen_am", None)
     # Deep-Link: t.me/SozionikBot?start=<code> kommt als erstes Argument an.
     eingeladen = False
     if context.args:
@@ -1291,19 +1357,20 @@ async def start(update, context):
             # Nicht jeder Startparameter ist eine Einladung: ein Werbelink wie
             # ?start=tiktok wuerde sonst behaupten, jemand habe eingeladen.
             # Nur ein Code, den die Datenbank kennt, zaehlt.
-            try:
-                daten = await asyncio.to_thread(einladung_lesen, code)
-                nicht_pruefbar = False
-            except Exception:
-                # Datenbank antwortet gerade nicht: Code trotzdem merken und
-                # am Testende erneut pruefen, statt die Einladung still zu
-                # verlieren. Der Hinweis an den Gast muss vor dem Test stehen.
-                daten, nicht_pruefbar = None, True
-            if daten and update.effective_user and str(daten[0]) == str(update.effective_user.id):
+            daten, db_fehler = await asyncio.to_thread(
+                einladung_lesen_mit_status, code)
+            if daten and update.effective_user \
+                    and str(daten[0]) == str(update.effective_user.id):
                 # Eigener Link: kein Vergleich mit sich selbst, kein Hinweis.
                 daten = None
-            if daten or nicht_pruefbar:
+            if daten or db_fehler:
+                # db_fehler heisst: gerade nicht pruefbar. Code trotzdem
+                # merken und am Testende erneut pruefen, statt die Einladung
+                # still zu verlieren. Der Hinweis an den Gast muss vor dem
+                # Test stehen, sonst erfaehrt er nicht, dass sein Typ
+                # weitergegeben wird.
                 context.user_data["einladung_von"] = code
+                context.user_data["einladung_bis"] = time.time() + 24 * 3600
                 context.user_data.pop("einladung_hingewiesen", None)
                 eingeladen = True
     if (not context.user_data.get("sprache") or not context.user_data.get("pro_achse")) \
@@ -1486,6 +1553,7 @@ async def gruppen_hinweis(update, context):
 
 async def befehle_setzen(app):
     """Das Telegram-Befehlsmenue fuellen, damit / die Befehle anzeigt."""
+    _BOT_BEREIT["seit"] = time.time()
     try:
         for sprache in texte.SPRACHEN:
             await app.bot.set_my_commands(
@@ -1522,6 +1590,12 @@ async def abbrechen(update, context):
     # Auch die Lauf-Kennung: sonst haelt der Bot den Test fuer laufend und
     # eine normale Nachricht startet danach keinen neuen Einstieg.
     context.user_data.pop("lauf", None)
+    # Eine gemerkte Einladung gehoert zu diesem Lauf: /abbrechen verwirft sie,
+    # sonst schickt ein spaeterer Lauf irgendwann einen Typ an den Einlader.
+    context.user_data.pop("einladung_von", None)
+    context.user_data.pop("einladung_bis", None)
+    context.user_data.pop("einladung_hingewiesen", None)
+    context.user_data.pop("frage_gezeigt", None)
     await update.effective_message.reply_text(texte.ui(sprache, "abgebrochen"))
 
 
@@ -1599,8 +1673,11 @@ async def vergessen(update, context):
     for schluessel in ("mein_typ", "sprache", "pro_achse", "answers", "fragen",
                        "lauf", "nachfragen", "nachgefragt", "start_gezaehlt",
                        "einladung_von", "einladung_hingewiesen", "partner",
-                       "feedback"):
+                       "feedback", "einladung_bis", "frage_gezeigt"):
         context.user_data.pop(schluessel, None)
+    # Grabstein: alte Knoepfe duerfen nichts neu anlegen, und das Profil
+    # wird nicht zurueckgeladen. /start hebt ihn bewusst wieder auf.
+    context.user_data["vergessen_am"] = time.time()
     geklappt = True
     if update.effective_user and statistik_eingerichtet():
         # Jede Loeschung einzeln pruefen. "Geloescht" darf nur dastehen, wenn
@@ -1733,17 +1810,31 @@ async def antwort(update, context):
         return
 
     if position in answers:
+        # Ging die naechste Frage verloren (Sendefehler, abgelaufener
+        # Callback), zeigt ein erneuter Tipp sie wieder, statt die Sitzung
+        # mit "schon beantwortet" haengen zu lassen.
+        offen = naechste_frage(answers)
+        if offen is not None and context.user_data.get("frage_gezeigt") != offen:
+            await query.answer()
+            await frage_schicken(update, context, offen)
+            return
+        if offen is None and len(answers) >= len(fragen):
+            await query.answer()
+            await ergebnis(update, context)
+            return
         await query.answer(texte.ui(sprache, "schon_beantwortet"))
         return
 
     answers[position] = sozionik.ANSWER_VALUES[antwort_index]
+    # Erst den Callback bestaetigen, dann die Datenbank: ein langsamer
+    # Zaehler darf den Knopf nicht ablaufen lassen.
+    await query.answer()
     # Anonymer Zaehler: ein Durchlauf zaehlt als begonnen, sobald die erste
     # Antwort da ist. Wer den Test nur aufschlaegt oder zweimal "Nochmal"
     # drueckt, verzerrt die Quote damit nicht.
     if context.user_data.get("start_gezaehlt") != context.user_data.get("lauf"):
         context.user_data["start_gezaehlt"] = context.user_data.get("lauf")
         await asyncio.to_thread(zaehlen, "sozionik:starts")
-    await query.answer()
 
     if len(answers) >= len(fragen):
         await ergebnis(update, context)
@@ -1788,6 +1879,12 @@ async def unklar_senden(update, context, offene):
         )
     except Exception:
         pass
+    # Zustand vor dem Senden raeumen: scheitert das Senden, haengt die
+    # Sitzung nicht in einem fertigen Lauf fest.
+    context.user_data.pop("answers", None)
+    context.user_data.pop("fragen", None)
+    context.user_data.pop("nachfragen", None)
+    context.user_data.pop("frage_gezeigt", None)
     await context.bot.send_message(
         chat_id=update.effective_chat.id,
         text=text,
@@ -1796,9 +1893,6 @@ async def unklar_senden(update, context, offene):
             InlineKeyboardButton(texte.ui(sprache, "nochmal_knopf"), callback_data="n:0")
         ]]),
     )
-    context.user_data.pop("answers", None)
-    context.user_data.pop("fragen", None)
-    context.user_data.pop("nachfragen", None)
 
 
 async def ergebnis(update, context):
@@ -1868,33 +1962,41 @@ async def ergebnis(update, context):
     ])
     chat = update.effective_chat.id
 
-    if caption_laenge(text) <= 1024:  # 1024 UTF-16-Einheiten erlaubt Telegram
-        await context.bot.send_photo(
-            chat_id=chat,
-            photo=io.BytesIO(await asyncio.to_thread(
-                baue_ergebnis_karte, code, detail, sprache)),
-            caption=text,
-            parse_mode="HTML",
-            reply_markup=knopf,
-        )
-    else:
-        await context.bot.send_photo(
-            chat_id=chat,
-            photo=io.BytesIO(await asyncio.to_thread(
-                baue_ergebnis_karte, code, detail, sprache)),
-            caption="<b>%s – %s</b> · %s" % (
-                code, texte.typ(sprache, code)["rolle"], texte.typ(sprache, code)["tier"]),
-            parse_mode="HTML",
-        )
-        await context.bot.send_message(
-            chat_id=chat, text=text, parse_mode="HTML", reply_markup=knopf
-        )
-
-    # Nur im Arbeitsspeicher, damit /dual den eigenen Typ kennt. Kein Speichern.
+    # Zustand vor dem Senden festhalten und raeumen: scheitert das Foto,
+    # haengt die Sitzung nicht, und das Ergebnis kommt als Text.
     context.user_data["mein_typ"] = code
     context.user_data.pop("answers", None)
     context.user_data.pop("fragen", None)
     context.user_data.pop("nachfragen", None)
+    context.user_data.pop("frage_gezeigt", None)
+    try:
+        if caption_laenge(text) <= 1024:  # 1024 UTF-16-Einheiten erlaubt Telegram
+            await context.bot.send_photo(
+                chat_id=chat,
+                photo=io.BytesIO(await asyncio.to_thread(
+                    baue_ergebnis_karte, code, detail, sprache)),
+                caption=text,
+                parse_mode="HTML",
+                reply_markup=knopf,
+            )
+        else:
+            await context.bot.send_photo(
+                chat_id=chat,
+                photo=io.BytesIO(await asyncio.to_thread(
+                    baue_ergebnis_karte, code, detail, sprache)),
+                caption="<b>%s – %s</b> · %s" % (
+                    code, texte.typ(sprache, code)["rolle"],
+                    texte.typ(sprache, code)["tier"]),
+                parse_mode="HTML",
+            )
+            await context.bot.send_message(
+                chat_id=chat, text=text, parse_mode="HTML", reply_markup=knopf
+            )
+    except Exception as fehler:
+        log.warning("Ergebnis-Karte nicht gesendet, Text stattdessen: %s", fehler)
+        await context.bot.send_message(
+            chat_id=chat, text=text, parse_mode="HTML", reply_markup=knopf
+        )
 
     # Statistik: nur der Typ und die Kalenderwoche, nichts Personenbezogenes.
     await asyncio.to_thread(statistik_schreiben, code)
@@ -1937,15 +2039,23 @@ async def einladung_senden(update, context, typ):
 
 async def einladung_auswerten(update, context, eigener_typ):
     """Wer über eine Einladung kam: beiden die Beziehung zeigen."""
-    code = context.user_data.pop("einladung_von", None)
+    code = context.user_data.get("einladung_von")
     if not code:
         return
-    try:
-        daten = await asyncio.to_thread(einladung_lesen, code)
-    except Exception:
-        # Datenbank weg: dann jetzt keine Auswertung. Das Ergebnis beim Gast
-        # bleibt davon unberuehrt.
+    if time.time() > context.user_data.get("einladung_bis", 0):
+        # Eine Einladung von vor Wochen darf nicht ploetzlich einen Typ an
+        # den Einlader schicken.
+        context.user_data.pop("einladung_von", None)
+        context.user_data.pop("einladung_bis", None)
         return
+    daten, db_fehler = await asyncio.to_thread(einladung_lesen_mit_status, code)
+    if db_fehler:
+        # Einladung behalten: beim naechsten Ergebnis noch einmal versuchen,
+        # statt sie bei einem DB-Aussetzer still zu verlieren.
+        log.warning("Einladung wegen DB-Fehler aufgeschoben")
+        return
+    context.user_data.pop("einladung_von", None)
+    context.user_data.pop("einladung_bis", None)
     if not daten:
         return
     einlader_id, einlader_typ, einlader_sprache = daten
@@ -2113,6 +2223,23 @@ async def callback(update, context):
     daten = query.data or ""
     art, _, wert = daten.partition(":")
 
+    if context.user_data.get("vergessen_am") and art in (
+            "s", "l", "h", "ei", "fb", "n", "d1"):
+        # Alter Knopf nach /vergessen: legt nichts neu an. /start hebt
+        # die Sperre bewusst auf.
+        await query.answer(texte.ui(sprache_von(context), "vergessen_knopf"),
+                           show_alert=True)
+        return
+    # Bremse fuer teure Knoepfe (Bildbau, Einladung): ein paar Nutzer mit
+    # Dauerfeuer sollen weder Kontingent noch Update-Plaetze blockieren.
+    bremsen = {"ei": 10, "k": 3, "kd": 3, "g": 1, "t": 2}
+    if art in bremsen and update.effective_user:
+        if not _bremse_ok(
+                context, "knopf:%s:%s" % (art, update.effective_user.id),
+                sekunden=bremsen[art]):
+            await query.answer()
+            return
+
     if art == "s":
         await sprache_gewaehlt(update, context, wert)
     elif art == "l":
@@ -2268,9 +2395,12 @@ async def fehler_melden(update, context):
     ausloeser = ""
     if update is not None:
         if getattr(update, "callback_query", None) is not None:
-            ausloeser = "Knopf %s" % update.callback_query.data
+            # Nur die Knopf-Art, nicht die Daten (enthalten Typ-Codes).
+            ausloeser = "Knopf %s" % str(update.callback_query.data or "").split(":")[0]
         elif getattr(update, "effective_message", None) is not None:
-            ausloeser = "Nachricht %s" % (getattr(update.effective_message, "text", "") or "")[:60]
+            # Kein Nachrichtentext im Log: Chats werden nicht gespeichert,
+            # auch nicht in Stuecken im Fehlerlog.
+            ausloeser = "Nachricht (Text nicht geloggt)"
     log.error("Fehler im Bot (%s): %s | Stelle: %s | Ausloeser: %s",
               art, fehler, _fehler_stelle(fehler), ausloeser or "unbekannt")
 
@@ -2278,6 +2408,11 @@ async def fehler_melden(update, context):
 def meldung(text):
     """Meldung ins Log, sofort sichtbar (Render zeigt stdout/stderr im Log)."""
     print(text, flush=True)
+
+
+# Wird von befehle_setzen (post_init) gesetzt, sobald der Bot wirklich
+# laeuft. /bereit antwortet vorher mit 503, / mit "ok" fuer Render.
+_BOT_BEREIT = {"seit": None}
 
 
 def health_server_starten():
@@ -2294,22 +2429,28 @@ def health_server_starten():
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            body = b"ok"
-            self.send_response(200)
+            if self.path.startswith("/bereit") and not _BOT_BEREIT["seit"]:
+                body = b"startet noch"
+                self.send_response(503)
+            else:
+                body = b"ok"
+                self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
         def do_HEAD(self):
-            self.send_response(200)
+            self.send_response(
+                503 if self.path.startswith("/bereit")
+                and not _BOT_BEREIT["seit"] else 200)
             self.end_headers()
 
         def log_message(self, format, *args):
             pass
 
     try:
-        server = HTTPServer(("0.0.0.0", int(port)), Handler)
+        server = ThreadingHTTPServer(("0.0.0.0", int(port)), Handler)
     except OSError as fehler:
         meldung("FEHLER: Port %s laesst sich nicht oeffnen: %s" % (port, fehler))
         raise SystemExit(3)
@@ -2346,7 +2487,7 @@ def main():
     privat = filters.ChatType.PRIVATE
     # Vorstufe: gespeicherte Sprache und Laenge vor jedem Befehl laden. Gruppe -1
     # laeuft vor allen anderen Handlern.
-    app.add_handler(TypeHandler(Update, profil_vorladen), group=-1)
+    app.add_handler(TypeHandler(Update, mit_sperre(profil_vorladen)), group=-1)
     app.add_handler(CommandHandler("start", mit_sperre(start), filters=privat))
     app.add_handler(CommandHandler("erneut", mit_sperre(erneut), filters=privat))
     app.add_handler(CommandHandler("abbrechen", mit_sperre(abbrechen), filters=privat))
@@ -2377,7 +2518,9 @@ def main():
 
     meldung("Bot laeuft. Beenden mit Strg+C.")
     try:
-        app.run_polling(timeout=30, poll_interval=1.0)
+        app.run_polling(timeout=30, poll_interval=1.0,
+                        allowed_updates=["message", "callback_query",
+                                         "my_chat_member"])
     except InvalidToken:
         meldung("FEHLER: Telegram lehnt den Token ab (InvalidToken).")
         meldung("Der Token ist falsch, abgeschnitten oder wurde in BotFather "
