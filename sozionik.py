@@ -56,7 +56,7 @@ QUESTIONS = [
     ("Ich stelle mir gern vor, wie die Dinge in zehn Jahren aussehen könnten.", "NS", 1),
     ("Ich mag Bücher und Filme, die mich zum Nachdenken bringen.", "NS", 1),
     ("Ich erkläre Dinge gern mit Bildern und Vergleichen.", "NS", 1),
-    ("Ich merke sofort, wenn in einem Raum etwas verrückt ist.", "NS", -1),
+    ("Ich merke sofort, wenn in einem Raum etwas nicht an seinem Platz ist.", "NS", -1),
     ("Ich arbeite am liebsten mit Dingen, die ich anfassen kann.", "NS", -1),
     ("Ich halte mich lieber an das, was sich bewährt hat.", "NS", -1),
     # --- T / F ---
@@ -264,17 +264,24 @@ def evaluate(answers, fragen=None):
     summen = {}
     zahlen = {}
     stimmen = {}
+    quadrate = {}
+    neutrale = {}
     for achse, _, _ in AXES:
         summen[achse] = 0
         zahlen[achse] = 0
         stimmen[achse] = 0
+        quadrate[achse] = 0
+        neutrale[achse] = 0
 
     for position, wert in answers.items():
         if position < 0 or position >= len(fragen):
             continue
         _, achse, richtung = QUESTIONS[fragen[position]]
         summen[achse] += wert * richtung
+        quadrate[achse] += (wert * richtung) ** 2
         zahlen[achse] += 1
+        if wert == 0:
+            neutrale[achse] += 1
         if wert * richtung > 0:
             stimmen[achse] += 1
         elif wert * richtung < 0:
@@ -297,10 +304,16 @@ def evaluate(answers, fragen=None):
             # Widerspruchsfrei ausgeglichen: Grenzfall, zweiter Buchstabe.
             buchstabe = zweiter
         letters.append(buchstabe)
+        varianz = (quadrate[achse] / anzahl) - (mittel * mittel) if anzahl else 0.0
         detail[achse] = {
             "summe": summen[achse],
             "anzahl": anzahl,
             "mittel": mittel,
+            "varianz": varianz,
+            "neutral": neutrale[achse],
+            "extrem": sum(1 for i, w in answers.items()
+                          if 0 <= i < len(fragen)
+                          and QUESTIONS[fragen[i]][1] == achse and abs(w) == 2),
             "buchstabe": buchstabe,
             "knapp": abs(mittel) <= 0.5,
             "erster": erster,
@@ -326,6 +339,28 @@ def ist_grenzfall(mittel, anzahl=None):
     if not anzahl:
         return abs(mittel) < 1e-9
     return abs(mittel) < (1.0 / anzahl) - 1e-9
+
+
+# Ab dieser Streuung gilt ein ausgeglichener Wert als zerrissen statt ruhig.
+# Die Werte je Antwort liegen zwischen -2 und +2; eine Varianz von 1,5 heisst,
+# dass im Schnitt deutlich mehr als eine Stufe Abstand zum Mittel besteht.
+ZERRISSEN_AB = 1.5
+
+
+def ausgleichsart(info):
+    """Wie ein ausgeglichener Wert zustande kommt.
+
+    "keine_angabe": alle Antworten dieser Achse waren "Weiss nicht".
+    "zerrissen":    die Antworten gingen weit auseinander, oft in beide
+                    Richtungen (Varianz ab ZERRISSEN_AB).
+    "ausgeglichen": alles dazwischen, also ruhig in der Mitte.
+    """
+    anzahl = info.get("anzahl") or 0
+    if anzahl and (info.get("neutral") or 0) >= anzahl:
+        return "keine_angabe"
+    if (info.get("varianz") or 0.0) >= ZERRISSEN_AB:
+        return "zerrissen"
+    return "ausgeglichen"
 
 
 def offene_achsen(detail):

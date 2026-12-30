@@ -615,11 +615,16 @@ for sprache in ("de", "ru", "uk", "en"):
     pruefe(len(set(t.satz(sprache, c) for c in s.TYPES)) == 16,
            "%s: alle 16 Saetze sind verschieden" % sprache)
     for schluessel in ("stats_gestartet", "stats_abgeschlossen", "stats_einladungen",
-                       "stats_bewertungen", "datenschutz_kontakt"):
+                       "stats_bewertungen", "datenschutz_kontakt",
+                       "stats_ohne_typ", "vergessen_fehler"):
         pruefe(bool(t.ui(sprache, schluessel)),
                "%s: Text '%s' ist vorhanden" % (sprache, schluessel))
     pruefe("{quote}" in t.ui(sprache, "stats_abgeschlossen"),
            "%s: Abschluss-Zeile hat ein Feld fuer die Quote" % sprache)
+    pruefe("{anzahl}" in t.ui(sprache, "stats_ohne_typ"),
+           "%s: Zeile ohne Typ hat ein Feld fuer die Zahl" % sprache)
+    pruefe("/vergessen" in t.ui(sprache, "vergessen_fehler"),
+           "%s: Fehlermeldung beim Loeschen nennt /vergessen" % sprache)
     pruefe("{mail}" in t.ui(sprache, "datenschutz_kontakt"),
            "%s: Kontaktzeile hat ein Feld fuer die Adresse" % sprache)
     info = t.kurzinfo("ILE", sprache)
@@ -701,6 +706,40 @@ pruefe(gleich["EI"]["summe"] == 0, "Gleichstand ergibt Summe 0")
 pruefe(s.ist_grenzfall(gleich["EI"]["mittel"], gleich["EI"]["anzahl"]),
        "Gleichstand wird als Grenzfall erkannt")
 pruefe("EI" in s.offene_achsen(gleich), "Gleichstand steht in den offenen Achsen")
+
+# 17. Ausgeglichen ist nicht gleich ausgeglichen: ruhig, zerrissen, keine Angabe
+ei_pos = [i for i, f in enumerate(s.QUESTIONS) if f[1] == "EI" and f[2] == 1][:2]
+ei_neg = [i for i, f in enumerate(s.QUESTIONS) if f[1] == "EI" and f[2] == -1][:2]
+_, d_ruhig = s.evaluate({0: 1, 1: -1, 2: 1, 3: -1}, ei_pos + ei_neg)
+pruefe(s.ist_grenzfall(d_ruhig["EI"]["mittel"], d_ruhig["EI"]["anzahl"]),
+       "Ruhiger Gleichstand (+1/-1) ist ein Grenzfall")
+pruefe(s.ausgleichsart(d_ruhig["EI"]) == "ausgeglichen",
+       "Ruhiger Gleichstand heisst ausgeglichen")
+
+_, d_zerrissen = s.evaluate({0: 2, 1: -2, 2: 2, 3: -2}, ei_pos + ei_neg)
+pruefe(s.ist_grenzfall(d_zerrissen["EI"]["mittel"], d_zerrissen["EI"]["anzahl"]),
+       "Zerrissener Gleichstand (+2/-2) ist ein Grenzfall")
+pruefe(s.ausgleichsart(d_zerrissen["EI"]) == "zerrissen",
+       "Zerrissener Gleichstand heisst zerrissen")
+pruefe(d_zerrissen["EI"]["varianz"] >= s.ZERRISSEN_AB,
+       "Varianz bei +2/-2 liegt ueber der Schwelle (%.2f)" % d_zerrissen["EI"]["varianz"])
+
+_, d_leer = s.evaluate({0: 0, 1: 0, 2: 0, 3: 0}, ei_pos + ei_neg)
+pruefe(s.ausgleichsart(d_leer["EI"]) == "keine_angabe",
+       "Nur Weiss nicht heisst keine Angabe")
+
+_, d_klar = s.evaluate({0: 2, 1: 2, 2: -2, 3: -2}, ei_pos + ei_neg)
+pruefe(not s.ist_grenzfall(d_klar["EI"]["mittel"], d_klar["EI"]["anzahl"]),
+       "Klare Richtung ist kein Grenzfall")
+
+for sprache in ("de", "ru", "uk", "en"):
+    for art in ("ausgeglichen", "zerrissen", "keine_angabe"):
+        pruefe(bool(t.ui(sprache, "staerke_" + art)),
+               "%s: Wort fuer %s vorhanden" % (sprache, art))
+pruefe(t.intensitaet_wort("de", d_zerrissen["EI"]) == "hin- und hergerissen",
+       "Karte zeigt bei zerrissenem Gleichstand das richtige Wort")
+pruefe(t.intensitaet_wort("de", d_leer["EI"]) == "keine Angabe",
+       "Karte zeigt bei lauter Weiss-nicht das richtige Wort")
 
 print()
 if fehler:

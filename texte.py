@@ -95,6 +95,7 @@ TEXTE = {
             "stats_gesamt": "Tests insgesamt: {anzahl}",
             "stats_gestartet": "Tests begonnen: {anzahl}",
             "stats_abgeschlossen": "davon abgeschlossen: {anzahl}{quote}",
+            "stats_ohne_typ": "ohne eindeutigen Typ: {anzahl}",
             "stats_einladungen": "Einladungslinks erzeugt: {anzahl}",
             "stats_bewertungen": "Bewertungen: {ja} 👍 / {nein} 👎",
             "stats_woche": "Diese Woche (KW {kw}): {anzahl}",
@@ -257,6 +258,7 @@ TEXTE["ru"] = {
         "stats_gesamt": "Тестов всего: {anzahl}",
         "stats_gestartet": "Тестов начато: {anzahl}",
         "stats_abgeschlossen": "из них завершено: {anzahl}{quote}",
+        "stats_ohne_typ": "без однозначного типа: {anzahl}",
         "stats_einladungen": "Создано ссылок-приглашений: {anzahl}",
         "stats_bewertungen": "Оценки: {ja} 👍 / {nein} 👎",
         "stats_woche": "На этой неделе (KW {kw}): {anzahl}",
@@ -450,6 +452,7 @@ TEXTE["uk"] = {
         "stats_gesamt": "Тестів усього: {anzahl}",
         "stats_gestartet": "Тестів розпочато: {anzahl}",
         "stats_abgeschlossen": "з них завершено: {anzahl}{quote}",
+        "stats_ohne_typ": "без однозначного типу: {anzahl}",
         "stats_einladungen": "Створено посилань-запрошень: {anzahl}",
         "stats_bewertungen": "Оцінки: {ja} 👍 / {nein} 👎",
         "stats_woche": "Цього тижня (KW {kw}): {anzahl}",
@@ -643,6 +646,7 @@ TEXTE["en"] = {
         "stats_gesamt": "Tests in total: {anzahl}",
         "stats_gestartet": "Tests started: {anzahl}",
         "stats_abgeschlossen": "of them completed: {anzahl}{quote}",
+        "stats_ohne_typ": "without a clear type: {anzahl}",
         "stats_einladungen": "Invite links created: {anzahl}",
         "stats_bewertungen": "Ratings: {ja} 👍 / {nein} 👎",
         "stats_woche": "This week (week {kw}): {anzahl}",
@@ -1955,6 +1959,7 @@ TEXTE["de"]["ui"]["laenge_kurz"] = "Kurz · 24 Fragen"
 TEXTE["de"]["ui"]["laenge_lang"] = "Genau · 48 Fragen"
 TEXTE["de"]["ui"]["gespeichert"] = "Deinen Typ merke ich, damit /dual ihn kennt. Mit /vergessen ist er wieder weg."
 TEXTE["de"]["ui"]["vergessen_weg"] = ("Gelöscht: dein Typ, deine Sprache, deine Länge und deine Einladungs-Codes. Ich fange beim nächsten Mal von vorne an.")
+TEXTE["de"]["ui"]["vergessen_fehler"] = ("Die Sitzung ist gelöscht, aber die Datenbank hat nicht geantwortet. Dein gespeicherter Typ und deine Einladungs-Codes können noch da sein. Bitte schick in ein paar Minuten noch einmal /vergessen.")
 TEXTE["de"]["ui"]["willkommen_zurueck"] = "Dein letzter Typ: {code} – {rolle}."
 TEXTE["de"]["ui"]["dual_gespeichert"] = "Dein Typ ist gespeichert: {code}. Und welcher ist der andere?"
 TEXTE["de"]["ui"]["karte_dual_knopf"] = "Karte zu zweit"
@@ -1968,6 +1973,7 @@ TEXTE["ru"]["ui"]["laenge_kurz"] = "Коротко · 24 вопроса"
 TEXTE["ru"]["ui"]["laenge_lang"] = "Подробно · 48 вопросов"
 TEXTE["ru"]["ui"]["gespeichert"] = "Твой тип я запоминаю, чтобы /dual его знал. /vergessen удалит его."
 TEXTE["ru"]["ui"]["vergessen_weg"] = ("Удалено: тип, язык, длина и коды приглашений. В следующий раз начнём с начала.")
+TEXTE["ru"]["ui"]["vergessen_fehler"] = ("Сессия очищена, но база данных не ответила. Твой сохранённый тип и коды приглашений могут ещё остаться. Пожалуйста, отправь /vergessen через пару минут ещё раз.")
 TEXTE["ru"]["ui"]["willkommen_zurueck"] = "Твой прошлый тип: {code} – {rolle}."
 TEXTE["ru"]["ui"]["dual_gespeichert"] = "Твой тип сохранён: {code}. А у другого?"
 TEXTE["ru"]["ui"]["karte_dual_knopf"] = "Карточка на двоих"
@@ -1981,6 +1987,7 @@ TEXTE["uk"]["ui"]["laenge_kurz"] = "Коротко · 24 питання"
 TEXTE["uk"]["ui"]["laenge_lang"] = "Докладно · 48 питань"
 TEXTE["uk"]["ui"]["gespeichert"] = "Твій тип я запам'ятовую, щоб /dual його знав. /vergessen видалить його."
 TEXTE["uk"]["ui"]["vergessen_weg"] = ("Видалено: тип, мову, довжину й коди запрошень. Наступного разу почнемо спочатку.")
+TEXTE["uk"]["ui"]["vergessen_fehler"] = ("Сесію очищено, але база даних не відповіла. Твій збережений тип і коди запрошень можуть ще залишитися. Будь ласка, надішли /vergessen за кілька хвилин ще раз.")
 TEXTE["uk"]["ui"]["willkommen_zurueck"] = "Твій минулий тип: {code} – {rolle}."
 TEXTE["uk"]["ui"]["dual_gespeichert"] = "Твій тип збережено: {code}. А в іншого?"
 TEXTE["uk"]["ui"]["karte_dual_knopf"] = "Картка на двох"
@@ -1994,6 +2001,7 @@ TEXTE["en"]["ui"]["laenge_kurz"] = "Short · 24 questions"
 TEXTE["en"]["ui"]["laenge_lang"] = "Thorough · 48 questions"
 TEXTE["en"]["ui"]["gespeichert"] = "I remember your type so /dual knows it. /vergessen deletes it."
 TEXTE["en"]["ui"]["vergessen_weg"] = ("Deleted: your type, language, length and invitation codes. Next time we start from scratch.")
+TEXTE["en"]["ui"]["vergessen_fehler"] = ("The session is cleared, but the database did not answer. Your saved type and invitation codes may still be there. Please send /vergessen again in a few minutes.")
 TEXTE["en"]["ui"]["willkommen_zurueck"] = "Your last type: {code} – {rolle}."
 TEXTE["en"]["ui"]["dual_gespeichert"] = "Your type is saved: {code}. And the other person?"
 TEXTE["en"]["ui"]["karte_dual_knopf"] = "Card for two"

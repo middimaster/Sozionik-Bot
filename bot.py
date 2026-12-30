@@ -43,6 +43,7 @@ from telegram.ext import (
     CommandHandler,
     ContextTypes,
     MessageHandler,
+    TypeHandler,
     filters,
 )
 
@@ -175,6 +176,15 @@ def upstash(befehle):
         log.warning("Upstash antwortet nicht (%s). Der Bot laeuft %d Sekunden ohne "
                     "Datenbank weiter, der Test funktioniert normal.", fehler, PAUSE_SEKUNDEN)
         raise
+    # Upstash kann pro Befehl ein Fehlerobjekt liefern ({"error": "..."}).
+    # Das darf nicht als Ergebnis durchgehen, sonst haelt der Bot einen
+    # fehlgeschlagenen Schreibvorgang fuer erledigt.
+    if not isinstance(inhalt, list):
+        raise RuntimeError("Upstash antwortet unerwartet: %r" % (inhalt,))
+    for eintrag in inhalt:
+        if isinstance(eintrag, dict) and eintrag.get("error"):
+            log.warning("Upstash meldet einen Fehler: %s", eintrag.get("error"))
+            raise RuntimeError("Upstash-Fehler: %s" % eintrag.get("error"))
     return [eintrag.get("result") if isinstance(eintrag, dict) else None for eintrag in inhalt]
 
 
@@ -213,6 +223,7 @@ def zaehler_null():
             ["DEL", "sozionik:einladungen_gesamt"],
             ["DEL", "sozionik:woche:" + kalenderwoche()],
             ["DEL", "sozionik:typen"],
+            ["DEL", "sozionik:ohne_typ"],
         ])
         return True
     except Exception as fehler:
@@ -221,12 +232,13 @@ def zaehler_null():
 
 
 def statistik_lesen():
-    gesamt, woche, typen, starts, einladungen = upstash([
+    gesamt, woche, typen, starts, einladungen, ohne_typ = upstash([
         ["GET", "sozionik:gesamt"],
         ["GET", "sozionik:woche:" + kalenderwoche()],
         ["HGETALL", "sozionik:typen"],
         ["GET", "sozionik:starts"],
         ["GET", "sozionik:einladungen_gesamt"],
+        ["GET", "sozionik:ohne_typ"],
     ])
     verteilung = {}
     if isinstance(typen, dict):
@@ -235,7 +247,7 @@ def statistik_lesen():
         for i in range(0, len(typen) - 1, 2):
             verteilung[str(typen[i])] = int(typen[i + 1])
     return (int(gesamt or 0), int(woche or 0), verteilung,
-            int(starts or 0), int(einladungen or 0))
+            int(starts or 0), int(einladungen or 0), int(ohne_typ or 0))
 
 
 BOT_LINK = "https://t.me/SozionikBot?start="
@@ -280,7 +292,12 @@ def einladung_anlegen(user_id, typ, sprache):
 
 
 def einladungen_loeschen(user_id):
-    """Alle Einladungs-Codes eines Nutzers entfernen (fuer /vergessen)."""
+    """Alle Einladungs-Codes eines Nutzers entfernen (fuer /vergessen).
+
+    Rueckgabe: Anzahl der geloeschten Codes, oder None, wenn die Datenbank
+    nicht geantwortet hat. /vergessen muss diesen Unterschied kennen, sonst
+    meldet der Bot "Geloescht", obwohl noch alles da ist.
+    """
     if not statistik_eingerichtet():
         return 0
     sammlung = "sozionik:einladungen:%s" % user_id
@@ -288,7 +305,7 @@ def einladungen_loeschen(user_id):
         antwort = upstash([["SMEMBERS", sammlung]])
     except Exception as fehler:
         log.warning("Einladungen nicht gelesen: %s", fehler)
-        return 0
+        return None
     codes = antwort[0] if antwort else []
     if not isinstance(codes, list):
         codes = []
@@ -299,19 +316,26 @@ def einladungen_loeschen(user_id):
         upstash(befehle)
     except Exception as fehler:
         log.warning("Einladungen nicht geloescht: %s", fehler)
-        return 0
+        return None
     return len(codes)
 
 
 def einladung_lesen(code):
-    """(user_id, typ, sprache) zu einem Einladungs-Code, oder None."""
+    """(user_id, typ, sprache) zu einem Einladungs-Code, oder None.
+
+    None heisst: den Code gibt es nicht (oder es ist keine Datenbank
+    eingerichtet). Antwortet die Datenbank nicht, wird der Fehler
+    weitergereicht: sonst waere "gerade nicht erreichbar" nicht von
+    "Code unbekannt" zu unterscheiden, und eine echte Einladung ginge
+    beim Klick stillschweigend verloren.
+    """
     if not statistik_eingerichtet() or not code:
         return None
     try:
         antwort = upstash([["GET", "sozionik:einladung:" + code]])
     except Exception as fehler:
         log.warning("Einladung nicht gelesen: %s", fehler)
-        return None
+        raise
     wert = antwort[0] if antwort else None
     if not wert or "|" not in str(wert):
         return None
@@ -497,7 +521,7 @@ async def stats(update, context):
         )
         return
     try:
-        gesamt, woche, verteilung, starts, einladungen = await asyncio.to_thread(
+        gesamt, woche, verteilung, starts, einladungen, ohne_typ = await asyncio.to_thread(
             statistik_lesen)
     except Exception as fehler:
         log.warning("Statistik nicht gelesen: %s", fehler)
@@ -506,13 +530,17 @@ async def stats(update, context):
 
     quote = ""
     if starts:
-        # Bei einem Reset mitten im Test oder einem fehlgeschlagenen Zaehler
-        # kann der Abschluss ohne Start dastehen. Dann nicht ueber 100% luegen.
-        quote = " (%d %%)" % min(100, int(round(100.0 * gesamt / starts)))
+        # Abgeschlossen sind auch die Laeufe ohne eindeutigen Typ: der Nutzer
+        # hat den Test beendet, nur eben ohne Ergebnis-Typ. Beides zusammen
+        # gegen die gestarteten. Bei einem Reset mitten im Test oder einem
+        # fehlgeschlagenen Zaehler kann der Abschluss ohne Start dastehen;
+        # dann nicht ueber 100% luegen.
+        quote = " (%d %%)" % min(100, int(round(100.0 * (gesamt + ohne_typ) / starts)))
     zeilen = [
         "<b>%s</b>" % texte.ui(sprache, "stats_titel"),
         texte.ui(sprache, "stats_gestartet", anzahl=starts),
         texte.ui(sprache, "stats_abgeschlossen", anzahl=gesamt, quote=quote),
+        texte.ui(sprache, "stats_ohne_typ", anzahl=ohne_typ),
         texte.ui(sprache, "stats_einladungen", anzahl=einladungen),
         texte.ui(sprache, "stats_woche", kw=kalenderwoche().split("-W")[1], anzahl=woche),
         "",
@@ -561,7 +589,8 @@ QUADRA_FARBEN = {
     "Alpha": (34, 110, 72),   # gruen
     "Beta": (150, 52, 45),    # rot
     "Gamma": (38, 78, 140),   # blau
-    "Delta": (140, 100, 20),  # gold, dunkler fuer besseren Kontrast
+    "Delta": (126, 90, 17),   # gold; dunkler als #8C6414, damit der Kontrast
+                              # auf dem getoenten Grund ueber 4,5:1 bleibt
 }
 INK = (27, 27, 25)
 TEAL = (15, 61, 58)
@@ -765,8 +794,7 @@ def baue_ergebnis_karte(code, detail, sprache="de"):
     y = 820
     for achse, erster, zweiter in sozionik.AXES:
         mittel = detail.get(achse, {}).get("mittel", 0)
-        wort = texte.intensitaet_wort(sprache, mittel,
-                                      detail.get(achse, {}).get("anzahl"))
+        wort = texte.intensitaet_wort(sprache, detail.get(achse, {}))
         achsen_balken(zeichner, y, achse, erster, zweiter, mittel, wort, farbe, innen,
                       sprache=sprache)
         y += 88
@@ -1233,15 +1261,51 @@ async def laenge_gewaehlt(update, context, wert):
     await test_starten(update, context)
 
 
+async def profil_vorladen(update, context):
+    """Gespeicherte Sprache und Laenge holen, bevor ein Befehl antwortet.
+
+    Nach einem Neustart ist die Sitzung leer. Ohne diesen Schritt antworten
+    /hilfe und die anderen Befehle dann auf Deutsch, auch wenn jemand vorher
+    Russisch gewaehlt hat. Laeuft als Vorstufe vor allen anderen Handlern.
+    """
+    if context.user_data.get("sprache") and context.user_data.get("pro_achse"):
+        return
+    user = update.effective_user
+    chat = update.effective_chat
+    if not user or (chat is not None and getattr(chat, "type", "private") != "private"):
+        return
+    if not statistik_eingerichtet():
+        return
+    profil = await asyncio.to_thread(profil_lesen, user.id)
+    for schluessel in ("sprache", "pro_achse"):
+        if profil.get(schluessel) and not context.user_data.get(schluessel):
+            context.user_data[schluessel] = profil[schluessel]
+
+
 async def start(update, context):
     # Deep-Link: t.me/SozionikBot?start=<code> kommt als erstes Argument an.
     eingeladen = False
     if context.args:
         code = str(context.args[0]).strip()
         if re.fullmatch(r"[A-Za-z0-9_-]{4,32}", code or ""):
-            context.user_data["einladung_von"] = code
-            context.user_data.pop("einladung_hingewiesen", None)
-            eingeladen = True
+            # Nicht jeder Startparameter ist eine Einladung: ein Werbelink wie
+            # ?start=tiktok wuerde sonst behaupten, jemand habe eingeladen.
+            # Nur ein Code, den die Datenbank kennt, zaehlt.
+            try:
+                daten = await asyncio.to_thread(einladung_lesen, code)
+                nicht_pruefbar = False
+            except Exception:
+                # Datenbank antwortet gerade nicht: Code trotzdem merken und
+                # am Testende erneut pruefen, statt die Einladung still zu
+                # verlieren. Der Hinweis an den Gast muss vor dem Test stehen.
+                daten, nicht_pruefbar = None, True
+            if daten and update.effective_user and str(daten[0]) == str(update.effective_user.id):
+                # Eigener Link: kein Vergleich mit sich selbst, kein Hinweis.
+                daten = None
+            if daten or nicht_pruefbar:
+                context.user_data["einladung_von"] = code
+                context.user_data.pop("einladung_hingewiesen", None)
+                eingeladen = True
     if (not context.user_data.get("sprache") or not context.user_data.get("pro_achse")) \
             and update.effective_user:
         profil = await asyncio.to_thread(profil_lesen, update.effective_user.id)
@@ -1331,6 +1395,16 @@ async def sprache_gewaehlt(update, context, sprache):
             chat_id=update.effective_chat.id,
             text=texte.ui(sprache, "einladung_hinweis"),
         )
+    if context.user_data.get("fragen"):
+        # Mitten im Test: nur die Sprache wechseln. Frueher wurde hier wieder
+        # nach der Laenge gefragt, und die Antwort darauf hat den laufenden
+        # Test verworfen. Jetzt kommt die naechste Frage in der neuen Sprache.
+        # Geprueft wird "fragen", nicht "answers": direkt nach dem Start gibt
+        # es noch keine Antwort, aber der Test laeuft schon.
+        offen = naechste_frage(context.user_data.get("answers") or {})
+        if offen is not None:
+            await frage_schicken(update, context, offen)
+            return
     await laenge_fragen(update, context)
 
 
@@ -1462,7 +1536,7 @@ async def zaehler(update, context):
             texte.ui(sprache, "stats_nicht_eingerichtet"))
         return
     try:
-        gesamt, woche, verteilung, starts, einladungen = await asyncio.to_thread(
+        gesamt, woche, verteilung, starts, einladungen, ohne_typ = await asyncio.to_thread(
             statistik_lesen)
     except Exception as fehler:
         log.warning("Zaehler nicht gelesen: %s", fehler)
@@ -1527,13 +1601,23 @@ async def vergessen(update, context):
                        "einladung_von", "einladung_hingewiesen", "partner",
                        "feedback"):
         context.user_data.pop(schluessel, None)
-    if update.effective_user:
-        await asyncio.to_thread(typ_loeschen, update.effective_user.id)
-        await asyncio.to_thread(profil_loeschen, update.effective_user.id)
+    geklappt = True
+    if update.effective_user and statistik_eingerichtet():
+        # Jede Loeschung einzeln pruefen. "Geloescht" darf nur dastehen, wenn
+        # die Datenbank wirklich geantwortet hat - beim Datenschutz ist eine
+        # falsche Erfolgsmeldung schlimmer als eine Fehlermeldung.
+        if not await asyncio.to_thread(typ_loeschen, update.effective_user.id):
+            geklappt = False
+        if not await asyncio.to_thread(profil_loeschen, update.effective_user.id):
+            geklappt = False
         # Auch die Einladungs-Codes dieses Nutzers, sonst blieben dort
         # Telegram-Nummer und Typ bis zu 30 Tage liegen.
-        await asyncio.to_thread(einladungen_loeschen, update.effective_user.id)
-    await update.effective_message.reply_text(texte.ui(sprache, "vergessen_weg"))
+        if await asyncio.to_thread(einladungen_loeschen, update.effective_user.id) is None:
+            geklappt = False
+    if geklappt:
+        await update.effective_message.reply_text(texte.ui(sprache, "vergessen_weg"))
+    else:
+        await update.effective_message.reply_text(texte.ui(sprache, "vergessen_fehler"))
 
 
 async def galerie_zeigen(update, context, code):
@@ -1687,6 +1771,10 @@ async def eine_zurueck(update, context, lauf=""):
 async def unklar_senden(update, context, offene):
     """Kein Typ nennen: alle vier Achsen offen (offene leer) oder zwei bis drei."""
     sprache = sprache_von(context)
+    # Auch ein Lauf ohne eindeutigen Typ ist abgeschlossen. Eigener Zaehler,
+    # damit die Quote in /stats nicht so aussieht, als waeren diese Laeufe
+    # haengen geblieben.
+    await asyncio.to_thread(zaehlen, "sozionik:ohne_typ")
     if len(offene) >= 4:
         # Alle vier Achsen offen: dafuer gibt es den ausfuehrlichen Text.
         text = texte.build_unklar_text(sprache)
@@ -1852,10 +1940,18 @@ async def einladung_auswerten(update, context, eigener_typ):
     code = context.user_data.pop("einladung_von", None)
     if not code:
         return
-    daten = await asyncio.to_thread(einladung_lesen, code)
+    try:
+        daten = await asyncio.to_thread(einladung_lesen, code)
+    except Exception:
+        # Datenbank weg: dann jetzt keine Auswertung. Das Ergebnis beim Gast
+        # bleibt davon unberuehrt.
+        return
     if not daten:
         return
     einlader_id, einlader_typ, einlader_sprache = daten
+    if update.effective_user and str(einlader_id) == str(update.effective_user.id):
+        # Wer den eigenen Link oeffnet, bekommt keinen Vergleich mit sich selbst.
+        return
     sprache = sprache_von(context)
 
     # Der neue Nutzer sieht den ganzen Vergleich, nicht nur drei Zeilen.
@@ -2056,8 +2152,14 @@ async def callback(update, context):
             return
         await query.answer()
         if wert == "0":
-            await asyncio.to_thread(zaehler_null)
-            await query.edit_message_text(texte.ui(sprache_von(context), "zaehler_fertig"))
+            erfolg = await asyncio.to_thread(zaehler_null)
+            if erfolg:
+                await query.edit_message_text(
+                    texte.ui(sprache_von(context), "zaehler_fertig"))
+            else:
+                # Kein stiller Erfolg: bei einem Ausfall bleibt alles stehen.
+                await query.edit_message_text(
+                    texte.ui(sprache_von(context), "stats_fehler"))
         else:
             await query.edit_message_text(texte.ui(sprache_von(context), "zaehler_abgebrochen"))
     elif art == "a":
@@ -2242,6 +2344,9 @@ def main():
            .concurrent_updates(4)
            .build())
     privat = filters.ChatType.PRIVATE
+    # Vorstufe: gespeicherte Sprache und Laenge vor jedem Befehl laden. Gruppe -1
+    # laeuft vor allen anderen Handlern.
+    app.add_handler(TypeHandler(Update, profil_vorladen), group=-1)
     app.add_handler(CommandHandler("start", mit_sperre(start), filters=privat))
     app.add_handler(CommandHandler("erneut", mit_sperre(erneut), filters=privat))
     app.add_handler(CommandHandler("abbrechen", mit_sperre(abbrechen), filters=privat))
